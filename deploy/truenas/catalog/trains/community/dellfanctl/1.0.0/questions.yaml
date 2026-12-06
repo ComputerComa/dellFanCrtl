@@ -30,7 +30,7 @@ questions:
       attrs:
         - variable: networks
           label: Networks
-          description: The docker networks to join (e.g. to reach an MQTT broker on another Docker network).
+          description: The docker networks to join.
           schema:
             type: list
             default: []

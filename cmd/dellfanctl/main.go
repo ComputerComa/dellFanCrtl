@@ -21,7 +21,6 @@ import (
 	"dellfanctl/internal/discover"
 	"dellfanctl/internal/ipmi"
 	"dellfanctl/internal/model"
-	"dellfanctl/internal/mqttpub"
 	"dellfanctl/internal/version"
 )
 
@@ -97,7 +96,7 @@ func cmdDiscover(args []string) error {
 	fs := flag.NewFlagSet("discover", flag.ExitOnError)
 	configPath := fs.String("config", defaultConfigPath, "path to write the generated config")
 	force := fs.Bool("force", false, "overwrite an existing config file")
-	forceReset := fs.Bool("force-reset", false, "with --force, do NOT preserve curves/mqtt/per-sensor thresholds from the existing config - fully regenerate everything from scratch")
+	forceReset := fs.Bool("force-reset", false, "with --force, do NOT preserve curves/statsd/per-sensor thresholds from the existing config - fully regenerate everything from scratch")
 	skipIPMI := fs.Bool("skip-ipmi", false, "skip IPMI sensor discovery")
 	skipSMART := fs.Bool("skip-smart", false, "skip SMART disk discovery")
 	ipmitoolPath := fs.String("ipmitool", "ipmitool", "path to the ipmitool binary")
@@ -133,7 +132,7 @@ func cmdDiscover(args []string) error {
 			merged = !rep.IsEmpty()
 		} else if !errors.Is(loadErr, os.ErrNotExist) {
 			fmt.Fprintf(os.Stderr,
-				"warning: could not read existing config at %s to preserve your curves/mqtt/thresholds from it (%v); writing fresh defaults instead\n",
+				"warning: could not read existing config at %s to preserve your curves/statsd/thresholds from it (%v); writing fresh defaults instead\n",
 				*configPath, loadErr)
 		}
 	}
@@ -147,7 +146,7 @@ func cmdDiscover(args []string) error {
 	fmt.Printf("\nWrote %s with %d sensors and %d groups (%d enabled).\n",
 		*configPath, len(cfg.Sensors), len(cfg.Groups), countEnabled(cfg))
 	if merged {
-		fmt.Println("Curves/MQTT/thresholds above were kept from your existing config, but the underlying")
+		fmt.Println("Curves/StatsD/thresholds above were kept from your existing config, but the underlying")
 		fmt.Println("sensors may have changed - ALWAYS dry-run before trusting it:")
 	} else {
 		fmt.Println("Review it, then test with:")
@@ -165,8 +164,8 @@ func printMergeReport(rep discover.MergeReport) {
 		return
 	}
 	fmt.Println("\nPreserved from the existing config (pass --force-reset to skip this and fully regenerate):")
-	if rep.MQTTPreserved {
-		fmt.Println("  - mqtt settings")
+	if rep.StatsDPreserved {
+		fmt.Println("  - StatsD settings")
 	}
 	if len(rep.CurvesPreserved) > 0 {
 		fmt.Printf("  - curve/enabled/aggregation for groups: %s\n", strings.Join(rep.CurvesPreserved, ", "))
@@ -268,18 +267,14 @@ func cmdRun(args []string) error {
 		return err
 	}
 	log := newLogger(cfg.Logging.Level)
+	if cfg.LegacyMQTT {
+		newLogger("warn").Warn("config key 'mqtt' is no longer used; safe to remove")
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
 	c := control.New(cfg, log, *dryRun)
-	if cfg.MQTT.Enabled {
-		pub := mqttpub.New(cfg.MQTT, log)
-		if err := pub.Start(); err != nil {
-			return fmt.Errorf("starting mqtt publisher: %w", err)
-		}
-		c.SetMQTT(pub)
-	}
 	return c.Run(ctx, *once)
 }
 

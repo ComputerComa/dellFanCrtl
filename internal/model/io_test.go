@@ -23,9 +23,7 @@ func TestSaveSetsFilePermissionsOnNewFile(t *testing.T) {
 }
 
 // TestSaveFixesPermissionsOnExistingFile guards against a real bug: a file
-// that already exists (e.g. written by an older dellfanctl version before
-// mqtt.password made 0600 the right default, or just chmod'd looser by an
-// operator) keeps its original mode across os.WriteFile - that call only
+// that already exists with looser permissions keeps its original mode across os.WriteFile - that call only
 // applies the given permission bits when *creating* a file. Save must fix
 // the mode explicitly rather than assume WriteFile did.
 func TestSaveFixesPermissionsOnExistingFile(t *testing.T) {

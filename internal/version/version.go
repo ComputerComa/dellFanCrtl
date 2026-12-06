@@ -1,6 +1,4 @@
-// Package version holds the single version string shared by the CLI's
-// `version` command and anywhere else (e.g. MQTT discovery payloads) that
-// wants to report it.
+// Package version holds the CLI release version.
 package version
 
 // Version defaults to a development marker. Release builds overwrite it at
