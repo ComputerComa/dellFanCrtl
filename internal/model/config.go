@@ -193,8 +193,7 @@ type Safety struct {
 	// automatic curve decides, with nothing watching drive/CPU temps
 	// against your own thresholds until it clears) - use it to wire in
 	// whatever notification you actually want (ntfy/Pushover/a webhook/
-	// `wall`/...), since MQTT's summary_fallback entity alone is easy to
-	// not notice until the fans already have. It runs asynchronously with
+	// `wall`/...). It runs asynchronously with
 	// a bounded timeout, in dry-run too (harmless to test); a slow or
 	// failing command is logged but never affects the control loop.
 	// Environment: DELLFANCTL_EVENT=fallback, DELLFANCTL_REASON=<why>,
@@ -212,31 +211,11 @@ type Logging struct {
 	Level string `yaml:"level"` // debug, info, warn, error
 }
 
-// MQTT controls an optional, non-blocking MQTT publisher that mirrors every
-// sensor/group reading plus overall fan percent and average temperature to
-// an MQTT broker, with Home Assistant MQTT discovery so entities show up
-// automatically.
-type MQTT struct {
-	Enabled bool `yaml:"enabled"`
-	// Broker URL, e.g. "tcp://192.168.1.10:1883" or "ssl://host:8883".
-	Broker   string `yaml:"broker"`
-	ClientID string `yaml:"client_id"`
-	Username string `yaml:"username"`
-	Password string `yaml:"password"`
-	// PasswordEnv, if set, reads the password from this environment
-	// variable instead of (or overriding) Password, so a secret needn't
-	// live in the config file on disk.
-	PasswordEnv string `yaml:"password_env,omitempty"`
-	// Topic prefix for all state/attribute topics, e.g. "dellfanctl/mynas".
-	// Defaults to "dellfanctl/<node_id>".
-	BaseTopic string `yaml:"base_topic"`
-	// Stable identifier for this machine, used in topic paths, unique_ids,
-	// and the Home Assistant device grouping. Defaults to the hostname.
-	NodeID string `yaml:"node_id"`
-	// Home Assistant discovery prefix (its default is "homeassistant";
-	// only change this if you've customized HA's own mqtt integration).
-	DiscoveryPrefix string `yaml:"discovery_prefix"`
-	QoS             byte   `yaml:"qos"`
+// StatsD controls optional UDP telemetry to a local collector.
+type StatsD struct {
+	Enabled bool   `yaml:"enabled"`
+	Addr    string `yaml:"addr"`
+	Prefix  string `yaml:"prefix"`
 }
 
 // Config is the full on-disk configuration file.
@@ -251,7 +230,8 @@ type Config struct {
 	Sensors      []Sensor  `yaml:"sensors"`
 	Groups       []Group   `yaml:"groups"`
 	Logging      Logging   `yaml:"logging"`
-	MQTT         MQTT      `yaml:"mqtt"`
+	StatsD       StatsD    `yaml:"statsd"`
+	LegacyMQTT   bool      `yaml:"-"`
 }
 
 // SensorByID returns the sensor with the given ID, or nil.
@@ -276,8 +256,8 @@ func (c *Config) Validate() error {
 	if len(c.Dell.Zones) == 0 {
 		return fmt.Errorf("dell.zones must list at least one zone byte (use [\"0xff\"] for all-zone boards)")
 	}
-	if c.MQTT.Enabled && c.MQTT.Broker == "" {
-		return fmt.Errorf("mqtt.enabled is true but mqtt.broker is empty")
+	if c.StatsD.Enabled && c.StatsD.Addr == "" {
+		return fmt.Errorf("statsd.enabled is true but statsd.addr is empty")
 	}
 	if c.Smoothing.EMAAlpha <= 0 || c.Smoothing.EMAAlpha > 1 {
 		return fmt.Errorf("smoothing.ema_alpha must be in (0,1]")

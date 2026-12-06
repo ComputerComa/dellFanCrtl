@@ -208,7 +208,7 @@ dellfanctl discover --config /etc/dellfanctl/config.yaml --force
 ```
 
 `--force` **preserves your customizations** rather than resetting them:
-`mqtt` settings, each group's `curve`/`enabled`/`aggregation` (matched by
+`statsd` settings, each group's `curve`/`enabled`/`aggregation` (matched by
 group name), and each sensor's `warn_c`/`crit_c`/`disabled` (matched by
 identity — device/slot or IPMI name, not the sensor's generated `id`,
 which isn't stable across two discovery runs) all carry over from the
@@ -225,55 +225,21 @@ before. A hand-added custom group (one `discover` wouldn't generate
 itself) is carried over as-is without validation — double-check its
 `sensor_ids` still point at sensors that exist in the regenerated file.
 
-## MQTT / Home Assistant
+## StatsD telemetry
 
-Set `mqtt.enabled: true` in the config (see `config.example.yaml`) to publish
-every sensor and group reading, plus two summary entities, to an MQTT
-broker with Home Assistant MQTT discovery — entities appear automatically
-under one device, no HA-side YAML needed.
+Set `statsd.enabled: true` to send per-tick gauges to the local Netdata
+StatsD listener at `127.0.0.1:8125`. The default prefix is `dellfanctl`.
+Metrics cover desired and commanded PWM, temperatures, fan RPM, and
+`fault_active` (1 during safety fallback). PWM values come from the same
+calculation as the tick log. During fallback the daemon continues sending
+readings and fault state while iDRAC controls PWM.
 
-- **Non-blocking**: the publisher connects with paho's `ConnectRetry`/
-  `AutoReconnect`, so a broker that's down or slow never delays startup or a
-  tick. Each tick's publish runs in its own goroutine
-  (`internal/control`'s `publishAsync`), so even a slow broker can't stall
-  sensor polling or fan control — the 5s control loop cadence is
-  unaffected either way.
-- **Grouped by type**: individual sensors are published under
-  `sensors/<class>/<id>` (cpu/disk/fan_rpm/inlet/exhaust/board), and each
-  config `groups` entry (e.g. the disk average, the CPU max) gets its own
-  entity under `groups/<name>` — so you see both each drive's temperature
-  and the single averaged value actually driving the fan curve.
-- **Overall summary entities**: `summary/fan_percent` (the current
-  commanded fan speed) and `summary/avg_temp` (the average of every live
-  temperature sensor), plus `summary/mode` (`manual` or `fallback`) and
-  `summary/last_update` (a `device_class: timestamp` entity).
-- **`summary/fallback`** is a dedicated `binary_sensor` with
-  `device_class: problem` (not just text buried in `summary/mode`), so
-  Home Assistant offers a one-click "notify me" automation
-  ("Device became problem") instead of everyone having to hand-build a
-  template trigger — the whole point being you find out *before* you
-  notice the fans, not after. Its `json_attributes_topic` carries `reason`
-  (why `safetyTrip()` fired, e.g. which sensor went stale). For a non-HA
-  notification path (or as well as), see `safety.on_fallback_cmd` /
-  `on_recover_cmd` in `config.example.yaml` — runs any command/webhook you
-  want the moment fallback engages or clears.
-- **Retained + freshness**: every state is published retained, so Home
-  Assistant has a value immediately on restart. Staleness is covered two
-  ways: an MQTT availability topic (`<base>/status`, backed by a Last Will)
-  flips to `offline` the moment the process dies or is stopped — cleanly on
-  shutdown, or via the broker's own LWT detection if it's killed — so HA
-  greys out the entities instead of showing a frozen number forever; and
-  every sensor/group also carries a `json_attributes_topic` with
-  `last_updated` (plus `stale` for individual sensors) for finer-grained
-  checks.
-- While in fallback (iDRAC automatic control), `summary/fan_percent` is
-  deliberately left unpublished that tick rather than showing a stale
-  manual-mode number, since dellfanctl no longer knows what speed the
-  iDRAC has actually chosen.
-
-Credentials: prefer `mqtt.password_env` (an environment variable name) over
-putting a plaintext password in the config file. Either way, the MQTT
-username should be a broker account scoped to only what this needs.
+`heartbeat` sends 1 every tick. UDP heartbeat samples stop when the daemon
+stops. Netdata holds the last displayed gauge value by default. For a
+visible gap during silence, enable `gaps on gauges` in Netdata and account
+for the daemon's poll interval. Netdata automatically creates a private
+chart per metric. A single chart with multiple dimensions requires
+synthetic chart configuration. See the [Netdata StatsD collector documentation](https://learn.netdata.cloud/docs/collecting-metrics/statsd).
 
 ## Safety notes
 
@@ -296,8 +262,7 @@ username should be a broker account scoped to only what this needs.
   fallback working correctly, not a malfunction — but finding out an hour
   later because the fans were loud isn't good enough. Set
   `safety.on_fallback_cmd` (any command/webhook — ntfy, Pushover, `wall`,
-  whatever) and/or watch the MQTT `summary/fallback` problem entity — see
-  MQTT / Home Assistant above.
+  whatever) and/or watch the StatsD `fault_active` gauge.
 
 ## Repository layout
 
@@ -311,7 +276,7 @@ internal/model/       config file schema, defaults, validation, YAML I/O
 internal/curve/       fan curve interpolation
 internal/discover/    discovery orchestration -> generated config
 internal/control/     the poll/smooth/ramp/fail-safe control loop
-internal/mqttpub/     non-blocking MQTT publisher + Home Assistant discovery
+internal/statsd/      non-blocking UDP gauge publisher
 internal/version/     shared version string
 config.example.yaml   annotated example config
 deploy/               systemd unit template

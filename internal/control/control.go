@@ -16,8 +16,8 @@ import (
 	"dellfanctl/internal/curve"
 	"dellfanctl/internal/ipmi"
 	"dellfanctl/internal/model"
-	"dellfanctl/internal/mqttpub"
 	"dellfanctl/internal/smart"
+	"dellfanctl/internal/statsd"
 )
 
 // hookTimeout bounds an on_fallback_cmd/on_recover_cmd invocation, matching
@@ -36,16 +36,14 @@ type sensorState struct {
 
 // Controller runs the poll/compute/apply loop described in package docs.
 type Controller struct {
-	cfg     *model.Config
-	log     *slog.Logger
-	dryRun  bool
-	mqttPub *mqttpub.Publisher
-	mqttWG  sync.WaitGroup
+	cfg    *model.Config
+	log    *slog.Logger
+	dryRun bool
+	statsd *statsd.Publisher
 
 	states map[string]*sensorState
 
 	fallbackActive bool
-	fallbackReason string
 	goodTicks      int
 	commandedPct   float64 // -1 == unknown/unset
 	belowHold      int
@@ -74,13 +72,6 @@ func New(cfg *model.Config, log *slog.Logger, dryRun bool) *Controller {
 	}
 }
 
-// SetMQTT attaches an MQTT publisher that Run will announce discovery to
-// and Close on exit, and that every tick will publish a snapshot to. Call
-// before Run; passing nil (the default) simply disables MQTT publishing.
-func (c *Controller) SetMQTT(pub *mqttpub.Publisher) {
-	c.mqttPub = pub
-}
-
 // Run drives the control loop until ctx is canceled (SIGINT/SIGTERM should
 // cancel it upstream) or an unrecoverable error occurs. If once is true, it
 // performs exactly one tick and returns instead of looping. On exit it
@@ -91,23 +82,19 @@ func (c *Controller) Run(ctx context.Context, once bool) error {
 		return fmt.Errorf("config has no enabled groups; nothing would drive the fan curve (edit the config or re-run discover)")
 	}
 
+	pub, err := statsd.New(c.cfg.StatsD)
+	if err != nil {
+		c.log.Warn("could not start StatsD publisher", "error", err)
+	}
+	c.statsd = pub
+	defer pub.Close()
+
 	if err := c.enterManual(ctx); err != nil {
 		return err
 	}
 	defer c.revertOnExit()
 
-	if c.mqttPub != nil {
-		c.mqttPub.PublishDiscovery(c.cfg)
-		defer func() {
-			// Let any in-flight publishAsync goroutine finish (each is
-			// itself bounded, see mqttpub.PublishSnapshot) before
-			// disconnecting, so shutdown can't cut off a publish that's
-			// still queued.
-			c.mqttWG.Wait()
-			c.mqttPub.Close()
-		}()
-	}
-	// Similarly, don't let the process exit out from under a still-running
+	// Don't let the process exit out from under a still-running
 	// on_fallback_cmd/on_recover_cmd (each is itself bounded by
 	// hookTimeout, so this can't hang shutdown).
 	defer c.hookWG.Wait()
@@ -354,92 +341,13 @@ func (c *Controller) aggregate(g model.Group) (float64, bool) {
 	}
 }
 
-// isTempClass reports whether a sensor class reports a Celsius reading,
-// used both by the safety checks above and to compute the MQTT "overall
-// average temperature" summary.
+// isTempClass reports whether a sensor class reports a Celsius reading.
 func isTempClass(c model.SensorClass) bool {
 	switch c {
 	case model.ClassCPU, model.ClassInlet, model.ClassExhaust, model.ClassBoard, model.ClassDisk, model.ClassMemory:
 		return true
 	}
 	return false
-}
-
-func (c *Controller) modeString() string {
-	if c.fallbackActive {
-		return "fallback"
-	}
-	return "manual"
-}
-
-// fanPctForPublish returns the last commanded fan percent, if known. It's
-// deliberately unknown (ok=false) whenever c.commandedPct is -1, which is
-// exactly the state fallback puts it in — so MQTT never reports a stale
-// manual fan percent while the iDRAC is actually the one driving the fans.
-func (c *Controller) fanPctForPublish() (float64, bool) {
-	if c.commandedPct < 0 {
-		return 0, false
-	}
-	return c.commandedPct, true
-}
-
-// buildSnapshot captures current sensor/group/fan state for MQTT
-// publishing. It only reads controller state (no I/O), so it's cheap to
-// call synchronously from tick() before handing the result to a goroutine
-// for the actual (network) publish.
-func (c *Controller) buildSnapshot() mqttpub.Snapshot {
-	snap := mqttpub.Snapshot{Time: time.Now(), Mode: c.modeString(), Fallback: c.fallbackActive, FallbackReason: c.fallbackReason}
-	if pct, ok := c.fanPctForPublish(); ok {
-		snap.FanPercent, snap.HasFanPercent = pct, true
-	}
-
-	var tempSum float64
-	var tempCount int
-	snap.Sensors = make([]mqttpub.SensorReading, 0, len(c.cfg.Sensors))
-	for _, s := range c.cfg.Sensors {
-		if s.Disabled {
-			continue
-		}
-		st := c.states[s.ID]
-		r := mqttpub.SensorReading{ID: s.ID, Stale: st.staleTicks > 0}
-		if st.emaInit {
-			r.Value, r.HasValue = st.ema, true
-			if isTempClass(s.Class) {
-				tempSum += st.ema
-				tempCount++
-			}
-		}
-		snap.Sensors = append(snap.Sensors, r)
-	}
-	if tempCount > 0 {
-		snap.AvgTemp, snap.HasAvgTemp = tempSum/float64(tempCount), true
-	}
-
-	snap.Groups = make([]mqttpub.GroupReading, 0, len(c.cfg.Groups))
-	for _, g := range c.cfg.Groups {
-		if !g.Enabled {
-			continue
-		}
-		agg, ok := c.aggregate(g)
-		snap.Groups = append(snap.Groups, mqttpub.GroupReading{Name: g.Name, Value: agg, HasValue: ok})
-	}
-	return snap
-}
-
-// publishAsync fires the MQTT snapshot publish in its own goroutine so a
-// slow or unreachable broker can never delay the next tick. It's tracked
-// via mqttWG so Run can wait for it to finish before disconnecting on
-// shutdown, instead of racing a still-in-flight publish.
-func (c *Controller) publishAsync() {
-	if c.mqttPub == nil {
-		return
-	}
-	snap := c.buildSnapshot()
-	c.mqttWG.Add(1)
-	go func() {
-		defer c.mqttWG.Done()
-		c.mqttPub.PublishSnapshot(snap)
-	}()
 }
 
 // runHookAsync fires cmdline (via `/bin/sh -c`) in its own goroutine, never
@@ -494,9 +402,15 @@ func clamp(v, lo, hi float64) float64 {
 // tick runs one full poll/decide/apply cycle.
 func (c *Controller) tick(ctx context.Context) {
 	c.poll(ctx)
-	// Runs after every branch below, however it exits, so MQTT always gets
-	// a fresh snapshot reflecting whatever this tick actually decided.
-	defer c.publishAsync()
+	c.applyTick(ctx)
+}
+
+func (c *Controller) applyTick(ctx context.Context) {
+	var summary map[string]float64
+	desired, commanded := -1.0, -1.0
+	if c.statsd != nil {
+		defer func() { c.publishStatsD(summary, desired, commanded) }()
+	}
 
 	if reason := c.safetyTrip(); reason != "" {
 		if !c.fallbackActive {
@@ -509,7 +423,6 @@ func (c *Controller) tick(ctx context.Context) {
 				c.log.Info("[dry-run] would return fan control to iDRAC")
 			}
 			c.fallbackActive = true
-			c.fallbackReason = reason
 			c.commandedPct = -1
 			c.goodTicks = 0
 			c.runHookAsync("fallback", c.cfg.Safety.OnFallbackCmd, reason)
@@ -535,7 +448,6 @@ func (c *Controller) tick(ctx context.Context) {
 				c.goodTicks = 0
 				c.belowHold = 0
 				c.runHookAsync("recover", c.cfg.Safety.OnRecoverCmd, "")
-				c.fallbackReason = ""
 			}
 		} else {
 			c.goodTicks = 0
@@ -543,9 +455,9 @@ func (c *Controller) tick(ctx context.Context) {
 		return
 	}
 
-	desired := 0.0
+	target := 0.0
 	haveAny := false
-	summary := make(map[string]float64, len(c.cfg.Groups))
+	summary = make(map[string]float64, len(c.cfg.Groups))
 	for _, g := range c.cfg.Groups {
 		if !g.Enabled {
 			continue
@@ -557,8 +469,8 @@ func (c *Controller) tick(ctx context.Context) {
 		}
 		pct := curve.Interpolate(g.Curve, agg)
 		summary[g.Name] = agg
-		if pct > desired {
-			desired = pct
+		if pct > target {
+			target = pct
 		}
 		haveAny = true
 	}
@@ -566,10 +478,11 @@ func (c *Controller) tick(ctx context.Context) {
 		c.log.Warn("no enabled group produced a reading this tick; holding last commanded speed")
 		return
 	}
-	desired = clamp(desired, c.cfg.Smoothing.MinFanPct, c.cfg.Smoothing.MaxFanPct)
+	target = clamp(target, c.cfg.Smoothing.MinFanPct, c.cfg.Smoothing.MaxFanPct)
 
-	newPct := c.rampToward(desired)
-	c.log.Info("tick", "groups", summary, "desired_pct", round1(desired), "commanded_pct", round1(newPct))
+	newPct := c.rampToward(target)
+	desired, commanded = round1(target), round1(newPct)
+	c.log.Info("tick", "groups", summary, "desired_pct", desired, "commanded_pct", commanded)
 
 	if c.commandedPct < 0 || math.Abs(newPct-c.commandedPct) >= c.cfg.Smoothing.MinChangePct {
 		if c.dryRun {

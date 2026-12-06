@@ -39,14 +39,7 @@ func Default() Config {
 			RevertOnExit:         true,
 		},
 		Logging: Logging{Level: "info"},
-		MQTT: MQTT{
-			Enabled:         false,
-			ClientID:        "dellfanctl",
-			BaseTopic:       "", // computed as "dellfanctl/<node_id>" if left empty
-			NodeID:          "", // computed from hostname if left empty
-			DiscoveryPrefix: "homeassistant",
-			QoS:             1,
-		},
+		StatsD:  StatsD{Addr: "127.0.0.1:8125", Prefix: "dellfanctl"},
 	}
 }
 
@@ -57,8 +50,21 @@ func Load(path string) (*Config, error) {
 		return nil, fmt.Errorf("reading config: %w", err)
 	}
 	cfg := Default()
-	if err := yaml.Unmarshal(b, &cfg); err != nil {
+	var doc yaml.Node
+	if err := yaml.Unmarshal(b, &doc); err != nil {
 		return nil, fmt.Errorf("parsing config: %w", err)
+	}
+	if err := doc.Decode(&cfg); err != nil {
+		return nil, fmt.Errorf("parsing config: %w", err)
+	}
+	if len(doc.Content) > 0 && doc.Content[0].Kind == yaml.MappingNode {
+		fields := doc.Content[0].Content
+		for i := 0; i < len(fields); i += 2 {
+			if fields[i].Value == "mqtt" {
+				cfg.LegacyMQTT = true
+				break
+			}
+		}
 	}
 	if err := cfg.Validate(); err != nil {
 		return nil, fmt.Errorf("invalid config %s: %w", path, err)
@@ -80,12 +86,7 @@ func Save(path string, cfg *Config, overwrite bool) error {
 		return fmt.Errorf("encoding config: %w", err)
 	}
 	out := append([]byte(configHeader), b...)
-	// 0600: the config can hold an mqtt.password, so it's root-only by
-	// default rather than world-readable. os.WriteFile only applies this
-	// mode when *creating* a new file, not when overwriting one that
-	// already existed (e.g. from an older version, or before mqtt
-	// support) with looser permissions, so Chmod explicitly rather than
-	// relying on that.
+	// Apply owner-only permissions to new and existing config files.
 	if err := os.WriteFile(path, out, 0o600); err != nil {
 		return fmt.Errorf("writing config: %w", err)
 	}

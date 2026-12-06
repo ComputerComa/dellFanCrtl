@@ -91,16 +91,16 @@ func TestDiffSameSlotDifferentDriveIsNotFlagged(t *testing.T) {
 	}
 }
 
-func TestMergePreservesMQTT(t *testing.T) {
-	old := &model.Config{MQTT: model.MQTT{Enabled: true, Broker: "tcp://mqtt.example.lan:1883", Username: "dellfanctl"}}
-	fresh := &model.Config{MQTT: model.MQTT{}} // what Run would actually produce: untouched zero value
+func TestMergePreservesStatsD(t *testing.T) {
+	old := &model.Config{StatsD: model.StatsD{Enabled: true, Addr: "127.0.0.1:9125", Prefix: "fans"}}
+	fresh := &model.Config{StatsD: model.StatsD{}} // what Run would actually produce: untouched zero value
 
 	rep := Merge(old, fresh)
-	if !rep.MQTTPreserved {
-		t.Fatalf("expected MQTTPreserved to be true")
+	if !rep.StatsDPreserved {
+		t.Fatalf("expected StatsDPreserved to be true")
 	}
-	if fresh.MQTT != old.MQTT {
-		t.Fatalf("expected fresh.MQTT to be overwritten with old.MQTT, got %+v", fresh.MQTT)
+	if fresh.StatsD != old.StatsD {
+		t.Fatalf("expected fresh.StatsD to be overwritten with old.StatsD, got %+v", fresh.StatsD)
 	}
 }
 
@@ -221,11 +221,11 @@ func TestMergeIsEmptyWhenNothingToCarryOver(t *testing.T) {
 	old := &model.Config{}
 	fresh := &model.Config{}
 	rep := Merge(old, fresh)
-	// MQTT is always "preserved" (copied, even if zero-value), so the
+	// StatsD is always "preserved" (copied, even if zero-value), so the
 	// report is never truly empty once a merge runs at all - only
 	// IsEmpty() (used to decide whether to print anything) should reflect
 	// that copying a zero-value struct over another isn't worth reporting.
 	if !rep.IsEmpty() {
-		t.Errorf("expected an empty report when there's nothing beyond a no-op MQTT copy, got %+v", rep)
+		t.Errorf("expected an empty report when there's nothing beyond a no-op StatsD copy, got %+v", rep)
 	}
 }
