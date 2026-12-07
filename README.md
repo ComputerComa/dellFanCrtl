@@ -208,7 +208,7 @@ dellfanctl discover --config /etc/dellfanctl/config.yaml --force
 ```
 
 `--force` **preserves your customizations** rather than resetting them:
-`statsd` settings, each group's `curve`/`enabled`/`aggregation` (matched by
+telemetry settings, each group's `curve`/`enabled`/`aggregation` (matched by
 group name), and each sensor's `warn_c`/`crit_c`/`disabled` (matched by
 identity — device/slot or IPMI name, not the sensor's generated `id`,
 which isn't stable across two discovery runs) all carry over from the
@@ -240,6 +240,40 @@ visible gap during silence, enable `gaps on gauges` in Netdata and account
 for the daemon's poll interval. Netdata automatically creates a private
 chart per metric. A single chart with multiple dimensions requires
 synthetic chart configuration. See the [Netdata StatsD collector documentation](https://learn.netdata.cloud/docs/collecting-metrics/statsd).
+
+### Prometheus and Grafana
+
+Enable the HTTP exporter in each daemon's config. It serves `/metrics`
+on all IPv4 interfaces by default. For a separate Prometheus server, allow
+TCP port 9836 from the scraper. Set `listen_addr` to a private IP to limit
+which interface accepts connections. The endpoint serves plain HTTP
+without authentication.
+
+```yaml
+prometheus:
+  enabled: true
+  listen_addr: "0.0.0.0:9836"
+```
+
+Add a scrape job to your Prometheus configuration, using addresses your
+scraper can reach:
+
+```yaml
+scrape_configs:
+  - job_name: dellfanctl
+    scrape_interval: 5s
+    static_configs:
+      - targets: ["artemis:9836", "stornator:9836"]
+```
+
+Use Prometheus as your Grafana data source. Query gauges such as
+`dellfanctl_pwm_desired`, `dellfanctl_pwm_commanded`,
+`dellfanctl_temp_inlet`, or `dellfanctl_fan_fan1_rpm` and group by
+Prometheus's `instance` label. Scrapes return the latest completed tick.
+Use `up{job="dellfanctl"}` for endpoint availability and
+`time() - dellfanctl_last_tick_timestamp_seconds` to detect a stalled
+control loop even when the endpoint responds. If you only use Prometheus,
+set `statsd.enabled: false`.
 
 ## Safety notes
 

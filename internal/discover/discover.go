@@ -251,7 +251,8 @@ func Diff(old, fresh *model.Config) DiffResult {
 // MergeReport summarizes what Merge carried forward from an existing
 // config into a freshly discovered one.
 type MergeReport struct {
-	StatsDPreserved bool
+	StatsDPreserved     bool
+	PrometheusPreserved bool
 	// CurvesPreserved are group names whose curve/enabled/aggregation came
 	// from the old config instead of the freshly generated default.
 	CurvesPreserved []string
@@ -266,16 +267,16 @@ type MergeReport struct {
 }
 
 func (r MergeReport) IsEmpty() bool {
-	return !r.StatsDPreserved && len(r.CurvesPreserved) == 0 && len(r.GroupsCarriedOver) == 0 && r.SensorOverrides == 0
+	return !r.StatsDPreserved && !r.PrometheusPreserved && len(r.CurvesPreserved) == 0 && len(r.GroupsCarriedOver) == 0 && r.SensorOverrides == 0
 }
 
 // Merge overlays the settings a human is expected to hand-tune (see
 // config.example.yaml's "review before running" guidance) from old onto
 // fresh, in place, so that re-running discovery to pick up a hardware
-// change (see Diff) doesn't also throw away curves, StatsD settings, or
+// change (see Diff) doesn't also throw away curves, telemetry settings, or
 // per-sensor thresholds nobody asked to reset:
 //
-//   - StatsD is copied wholesale: discovery never touches it in the first
+//   - StatsD and Prometheus settings are copied wholesale: discovery never touches it in the first
 //     place, so there's nothing to merge, only to not lose.
 //   - Each known group (matched by Name - "cpu", "disks", etc.) keeps its
 //     old Curve/Enabled/Aggregation; SensorIDs stays whatever Run just
@@ -306,6 +307,8 @@ func Merge(old, fresh *model.Config) MergeReport {
 		rep.StatsDPreserved = true
 	}
 	fresh.StatsD = old.StatsD
+	rep.PrometheusPreserved = old.Prometheus != fresh.Prometheus
+	fresh.Prometheus = old.Prometheus
 
 	oldGroups := make(map[string]model.Group, len(old.Groups))
 	for _, g := range old.Groups {

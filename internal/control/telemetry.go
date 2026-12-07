@@ -1,24 +1,28 @@
 package control
 
 import (
+	"strings"
+	"time"
+
 	"dellfanctl/internal/model"
 	"dellfanctl/internal/statsd"
+	"dellfanctl/internal/telemetry"
 )
 
-func (c *Controller) publishStatsD(summary map[string]float64, desired, commanded float64) {
+func (c *Controller) publishTelemetry(summary map[string]float64, desired, commanded float64) {
 	fault := 0.0
 	if c.fallbackActive {
 		fault = 1
 	}
-	gauges := []statsd.Gauge{
+	gauges := []telemetry.Gauge{
 		{Name: "heartbeat", Value: 1},
 		{Name: "fault_active", Value: fault},
 	}
 	if desired >= 0 {
-		gauges = append(gauges, statsd.Gauge{Name: "pwm_desired", Value: desired})
+		gauges = append(gauges, telemetry.Gauge{Name: "pwm_desired", Value: desired})
 	}
 	if commanded >= 0 {
-		gauges = append(gauges, statsd.Gauge{Name: "pwm_commanded", Value: commanded})
+		gauges = append(gauges, telemetry.Gauge{Name: "pwm_commanded", Value: commanded})
 	}
 
 	type temperatures struct {
@@ -37,7 +41,8 @@ func (c *Controller) publishStatsD(summary map[string]float64, desired, commande
 			if name == "" {
 				name = sensor.ID
 			}
-			gauges = append(gauges, statsd.Gauge{Name: "fan_" + statsd.Sanitize(name) + "_rpm", Value: state.ema})
+			name = strings.TrimSuffix(strings.TrimRight(statsd.Sanitize(name), "_"), "_rpm")
+			gauges = append(gauges, telemetry.Gauge{Name: "fan_" + strings.TrimRight(name, "_") + "_rpm", Value: state.ema})
 		case model.ClassCPU, model.ClassDisk, model.ClassInlet, model.ClassExhaust:
 			temps := byClass[sensor.Class]
 			temps.sum += state.ema
@@ -70,8 +75,9 @@ func (c *Controller) publishStatsD(summary map[string]float64, desired, commande
 			}
 		}
 		if ok {
-			gauges = append(gauges, statsd.Gauge{Name: "temp_" + metric.group, Value: value})
+			gauges = append(gauges, telemetry.Gauge{Name: "temp_" + metric.group, Value: value})
 		}
 	}
+	c.prometheus.Publish(gauges, time.Now())
 	c.statsd.Publish(gauges)
 }

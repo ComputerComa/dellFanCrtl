@@ -4,11 +4,12 @@ import (
 	"testing"
 
 	"dellfanctl/internal/model"
+	"dellfanctl/internal/telemetry"
 )
 
 func TestGaugeFormat(t *testing.T) {
 	name := "fan_" + Sanitize("FAN 2/A.B") + "_rpm"
-	if got, want := string(formatGauge("dellfanctl", Gauge{name, 2750.125})), "dellfanctl.fan_fan_2_a_b_rpm:2750.12|g"; got != want {
+	if got, want := string(formatGauge("dellfanctl", telemetry.Gauge{Name: name, Value: 2750.125})), "dellfanctl.fan_fan_2_a_b_rpm:2750.12|g"; got != want {
 		t.Fatalf("formatted gauge = %q, want %q", got, want)
 	}
 }
@@ -26,10 +27,10 @@ func TestDisabledDoesNotOpenSocket(t *testing.T) {
 
 func TestQueueRetainsOnlyNewestTicks(t *testing.T) {
 	// Leave the writer stopped so the queue stays full during overflow.
-	p := &Publisher{queue: make(chan []Gauge, queueSize)}
+	p := &Publisher{queue: make(chan []telemetry.Gauge, queueSize)}
 	const published = 10000
 	for tick := 0; tick < published; tick++ {
-		p.Publish([]Gauge{{"heartbeat", float64(tick)}})
+		p.Publish([]telemetry.Gauge{{Name: "heartbeat", Value: float64(tick)}})
 	}
 	if got := len(p.queue); got != queueSize {
 		t.Fatalf("queue length = %d, want %d", got, queueSize)

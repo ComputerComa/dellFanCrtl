@@ -16,6 +16,7 @@ import (
 	"dellfanctl/internal/curve"
 	"dellfanctl/internal/ipmi"
 	"dellfanctl/internal/model"
+	"dellfanctl/internal/prometheus"
 	"dellfanctl/internal/smart"
 	"dellfanctl/internal/statsd"
 )
@@ -36,10 +37,11 @@ type sensorState struct {
 
 // Controller runs the poll/compute/apply loop described in package docs.
 type Controller struct {
-	cfg    *model.Config
-	log    *slog.Logger
-	dryRun bool
-	statsd *statsd.Publisher
+	cfg        *model.Config
+	log        *slog.Logger
+	dryRun     bool
+	statsd     *statsd.Publisher
+	prometheus *prometheus.Exporter
 
 	states map[string]*sensorState
 
@@ -88,6 +90,13 @@ func (c *Controller) Run(ctx context.Context, once bool) error {
 	}
 	c.statsd = pub
 	defer pub.Close()
+
+	exporter, err := prometheus.Start(c.cfg.Prometheus, c.log)
+	if err != nil {
+		c.log.Warn("could not start Prometheus exporter", "error", err)
+	}
+	c.prometheus = exporter
+	defer exporter.Close()
 
 	if err := c.enterManual(ctx); err != nil {
 		return err
@@ -408,8 +417,8 @@ func (c *Controller) tick(ctx context.Context) {
 func (c *Controller) applyTick(ctx context.Context) {
 	var summary map[string]float64
 	desired, commanded := -1.0, -1.0
-	if c.statsd != nil {
-		defer func() { c.publishStatsD(summary, desired, commanded) }()
+	if c.statsd != nil || c.prometheus != nil {
+		defer func() { c.publishTelemetry(summary, desired, commanded) }()
 	}
 
 	if reason := c.safetyTrip(); reason != "" {
