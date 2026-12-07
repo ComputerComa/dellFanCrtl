@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"sort"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -56,16 +57,87 @@ func (e *Exporter) Publish(gauges []telemetry.Gauge, tickTime time.Time) {
 	var body strings.Builder
 	seen := make(map[string]bool, len(gauges))
 	for _, gauge := range gauges {
-		if seen[gauge.Name] {
-			continue
-		}
-		seen[gauge.Name] = true
 		name := "dellfanctl_" + gauge.Name
-		fmt.Fprintf(&body, "# TYPE %s gauge\n%s %.2f\n", name, name, gauge.Value)
+		if !seen[name] {
+			seen[name] = true
+			fmt.Fprintf(&body, "# TYPE %s gauge\n", name)
+		}
+		fmt.Fprintf(&body, "%s%s %.2f\n", name, formatLabels(gauge.Labels), gauge.Value)
 	}
 	fmt.Fprintf(&body, "# TYPE dellfanctl_last_tick_timestamp_seconds gauge\ndellfanctl_last_tick_timestamp_seconds %d\n", tickTime.Unix())
 	snapshot := body.String()
 	e.snapshot.Store(&snapshot)
+}
+
+func formatLabels(labels map[string]string) string {
+	if len(labels) == 0 {
+		return ""
+	}
+	keys := make([]string, 0, len(labels))
+	for key := range labels {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	seen := make(map[string]bool, len(keys))
+	var body strings.Builder
+	for _, key := range keys {
+		sanitized := sanitizeLabelKey(key)
+		if seen[sanitized] {
+			continue
+		}
+		seen[sanitized] = true
+		if body.Len() == 0 {
+			body.WriteByte('{')
+		} else {
+			body.WriteByte(',')
+		}
+		body.WriteString(sanitized)
+		body.WriteString("=\"")
+		body.WriteString(escapeLabelValue(labels[key]))
+		body.WriteByte('"')
+	}
+	if body.Len() == 0 {
+		return ""
+	}
+	body.WriteByte('}')
+	return body.String()
+}
+
+func sanitizeLabelKey(key string) string {
+	if key == "" {
+		return "_"
+	}
+	var body strings.Builder
+	for i, r := range key {
+		if r > 127 {
+			body.WriteByte('_')
+			continue
+		}
+		if i == 0 {
+			if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r == '_' {
+				body.WriteRune(r)
+			} else {
+				body.WriteByte('_')
+			}
+			continue
+		}
+		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '_' {
+			body.WriteRune(r)
+		} else {
+			body.WriteByte('_')
+		}
+	}
+	out := body.String()
+	if out == "" {
+		return "_"
+	}
+	return out
+}
+
+func escapeLabelValue(value string) string {
+	value = strings.ReplaceAll(value, "\\", "\\\\")
+	value = strings.ReplaceAll(value, "\"", "\\\"")
+	return strings.ReplaceAll(value, "\n", "\\n")
 }
 
 func (e *Exporter) serveMetrics(w http.ResponseWriter, _ *http.Request) {

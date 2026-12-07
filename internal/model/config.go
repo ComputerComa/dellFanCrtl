@@ -224,6 +224,11 @@ type Prometheus struct {
 	ListenAddr string `yaml:"listen_addr"`
 }
 
+// Compat controls temporary compatibility switches used during rollouts.
+type Compat struct {
+	LegacyFanNames bool `yaml:"legacy_fan_names"`
+}
+
 // Config is the full on-disk configuration file.
 type Config struct {
 	Version      int        `yaml:"version"`
@@ -238,6 +243,7 @@ type Config struct {
 	Logging      Logging    `yaml:"logging"`
 	StatsD       StatsD     `yaml:"statsd"`
 	Prometheus   Prometheus `yaml:"prometheus"`
+	Compat       Compat     `yaml:"compat"`
 	LegacyMQTT   bool       `yaml:"-"`
 }
 

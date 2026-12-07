@@ -68,7 +68,13 @@ func (p *Publisher) write() {
 	for gauges := range p.queue {
 		// Bound the entire batch, including during a one-tick run's shutdown.
 		p.conn.SetWriteDeadline(time.Now().Add(50 * time.Millisecond))
+		seen := make(map[string]bool, len(gauges))
 		for _, gauge := range gauges {
+			name := gauge.StatsDName()
+			if seen[name] {
+				continue
+			}
+			seen[name] = true
 			if _, err := p.conn.Write(formatGauge(p.prefix, gauge)); err != nil {
 				break
 			}
@@ -86,7 +92,7 @@ func (p *Publisher) Close() {
 }
 
 func formatGauge(prefix string, gauge telemetry.Gauge) []byte {
-	return fmt.Appendf(nil, "%s.%s:%.2f|g", prefix, gauge.Name, gauge.Value)
+	return fmt.Appendf(nil, "%s.%s:%.2f|g", prefix, gauge.StatsDName(), gauge.Value)
 }
 
 // Sanitize makes a sensor name safe to use inside a metric leaf.

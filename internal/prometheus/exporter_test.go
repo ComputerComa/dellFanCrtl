@@ -56,3 +56,50 @@ func TestScrapeLatestTick(t *testing.T) {
 		t.Fatalf("unexpected fallback scrape: %q", got)
 	}
 }
+
+func TestPublishRendersLabelsWithStableOrderingAndEscaping(t *testing.T) {
+	exporter := &Exporter{}
+	exporter.Publish([]telemetry.Gauge{{
+		Name: "fan_rpm",
+		Labels: map[string]string{
+			"z_key":   "line1\nline2",
+			"a-key":   "quote\"",
+			"1prefix": "slash\\",
+		},
+		Value: 2750,
+	}}, time.Unix(123, 0))
+
+	snapshot := exporter.snapshot.Load()
+	if snapshot == nil {
+		t.Fatal("missing snapshot")
+	}
+	want := "# TYPE dellfanctl_fan_rpm gauge\n" +
+		"dellfanctl_fan_rpm{_prefix=\"slash\\\\\",a_key=\"quote\\\"\",z_key=\"line1\\nline2\"} 2750.00\n" +
+		"# TYPE dellfanctl_last_tick_timestamp_seconds gauge\n" +
+		"dellfanctl_last_tick_timestamp_seconds 123\n"
+	if *snapshot != want {
+		t.Fatalf("snapshot = %q, want %q", *snapshot, want)
+	}
+}
+
+func TestPublishDualEmitInSameTick(t *testing.T) {
+	exporter := &Exporter{}
+	exporter.Publish([]telemetry.Gauge{
+		{Name: "fan_rpm", Labels: map[string]string{"fan": "fan1"}, Value: 5280},
+		{Name: "fan_fan1_rpm", Value: 5280},
+	}, time.Unix(456, 0))
+
+	snapshot := exporter.snapshot.Load()
+	if snapshot == nil {
+		t.Fatal("missing snapshot")
+	}
+	want := "# TYPE dellfanctl_fan_rpm gauge\n" +
+		"dellfanctl_fan_rpm{fan=\"fan1\"} 5280.00\n" +
+		"# TYPE dellfanctl_fan_fan1_rpm gauge\n" +
+		"dellfanctl_fan_fan1_rpm 5280.00\n" +
+		"# TYPE dellfanctl_last_tick_timestamp_seconds gauge\n" +
+		"dellfanctl_last_tick_timestamp_seconds 456\n"
+	if *snapshot != want {
+		t.Fatalf("snapshot = %q, want %q", *snapshot, want)
+	}
+}

@@ -41,6 +41,7 @@ func Default() Config {
 		Logging:    Logging{Level: "info"},
 		StatsD:     StatsD{Addr: "127.0.0.1:8125", Prefix: "dellfanctl"},
 		Prometheus: Prometheus{ListenAddr: "0.0.0.0:9836"},
+		Compat:     Compat{LegacyFanNames: true},
 	}
 }
 

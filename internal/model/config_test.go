@@ -27,6 +27,13 @@ func TestValidateOK(t *testing.T) {
 	}
 }
 
+func TestDefaultEnablesLegacyFanNamesCompat(t *testing.T) {
+	cfg := Default()
+	if !cfg.Compat.LegacyFanNames {
+		t.Fatal("Default compat.legacy_fan_names = false, want true")
+	}
+}
+
 func TestValidateRejectsUnknownSensorInGroup(t *testing.T) {
 	cfg := validConfig()
 	cfg.Groups[0].SensorIDs = append(cfg.Groups[0].SensorIDs, "does-not-exist")
