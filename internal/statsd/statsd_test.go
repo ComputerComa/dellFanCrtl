@@ -14,6 +14,13 @@ func TestGaugeFormat(t *testing.T) {
 	}
 }
 
+func TestGaugeFormatFromLabelledFanGauge(t *testing.T) {
+	gauge := telemetry.Gauge{Name: "fan_rpm", Labels: map[string]string{"fan": "fan_2_a_b"}, Value: 2750.125}
+	if got, want := string(formatGauge("dellfanctl", gauge)), "dellfanctl.fan_fan_2_a_b_rpm:2750.12|g"; got != want {
+		t.Fatalf("formatted labelled gauge = %q, want %q", got, want)
+	}
+}
+
 func TestDisabledDoesNotOpenSocket(t *testing.T) {
 	for _, cfg := range []model.StatsD{{}, {Addr: "invalid UDP address", Prefix: "dellfanctl"}} {
 		pub, err := New(cfg)

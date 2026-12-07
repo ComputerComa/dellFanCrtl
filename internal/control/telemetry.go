@@ -10,6 +10,12 @@ import (
 )
 
 func (c *Controller) publishTelemetry(summary map[string]float64, desired, commanded float64) {
+	gauges := c.telemetryGauges(summary, desired, commanded)
+	c.prometheus.Publish(gauges, time.Now())
+	c.statsd.Publish(gauges)
+}
+
+func (c *Controller) telemetryGauges(summary map[string]float64, desired, commanded float64) []telemetry.Gauge {
 	fault := 0.0
 	if c.fallbackActive {
 		fault = 1
@@ -42,7 +48,11 @@ func (c *Controller) publishTelemetry(summary map[string]float64, desired, comma
 				name = sensor.ID
 			}
 			name = strings.TrimSuffix(strings.TrimRight(statsd.Sanitize(name), "_"), "_rpm")
-			gauges = append(gauges, telemetry.Gauge{Name: "fan_" + strings.TrimRight(name, "_") + "_rpm", Value: state.ema})
+			name = strings.TrimRight(name, "_")
+			gauges = append(gauges, telemetry.Gauge{Name: "fan_rpm", Labels: map[string]string{"fan": name}, Value: state.ema})
+			if c.cfg.Compat.LegacyFanNames {
+				gauges = append(gauges, telemetry.Gauge{Name: "fan_" + name + "_rpm", Value: state.ema})
+			}
 		case model.ClassCPU, model.ClassDisk, model.ClassInlet, model.ClassExhaust:
 			temps := byClass[sensor.Class]
 			temps.sum += state.ema
@@ -78,6 +88,5 @@ func (c *Controller) publishTelemetry(summary map[string]float64, desired, comma
 			gauges = append(gauges, telemetry.Gauge{Name: "temp_" + metric.group, Value: value})
 		}
 	}
-	c.prometheus.Publish(gauges, time.Now())
-	c.statsd.Publish(gauges)
+	return gauges
 }
