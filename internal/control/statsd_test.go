@@ -28,6 +28,7 @@ func TestStatsDTick(t *testing.T) {
 	cfg := testConfig()
 	cfg.StatsD.Addr = listener.LocalAddr().String()
 	cfg.StatsD.Enabled = true
+	cfg.Sensors[1].Name = "Fan1 RPM"
 	cfg.Sensors = append(cfg.Sensors,
 		model.Sensor{ID: "inlet", Class: model.ClassInlet, Source: model.SourceIPMI, IPMIName: "Inlet"},
 		model.Sensor{ID: "exhaust", Class: model.ClassExhaust, Source: model.SourceIPMI, IPMIName: "Exhaust"},

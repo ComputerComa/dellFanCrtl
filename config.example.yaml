@@ -135,3 +135,9 @@ logging:
 #   enabled: false
 #   addr: "127.0.0.1:8125"
 #   prefix: "dellfanctl"
+
+# Optional Prometheus scrape endpoint. When enabled, it listens on all
+# IPv4 interfaces by default.
+# prometheus:
+#   enabled: false
+#   listen_addr: "0.0.0.0:9836"

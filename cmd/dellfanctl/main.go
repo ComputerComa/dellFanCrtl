@@ -96,7 +96,7 @@ func cmdDiscover(args []string) error {
 	fs := flag.NewFlagSet("discover", flag.ExitOnError)
 	configPath := fs.String("config", defaultConfigPath, "path to write the generated config")
 	force := fs.Bool("force", false, "overwrite an existing config file")
-	forceReset := fs.Bool("force-reset", false, "with --force, do NOT preserve curves/statsd/per-sensor thresholds from the existing config - fully regenerate everything from scratch")
+	forceReset := fs.Bool("force-reset", false, "with --force, do NOT preserve curves/telemetry/per-sensor thresholds from the existing config - fully regenerate everything from scratch")
 	skipIPMI := fs.Bool("skip-ipmi", false, "skip IPMI sensor discovery")
 	skipSMART := fs.Bool("skip-smart", false, "skip SMART disk discovery")
 	ipmitoolPath := fs.String("ipmitool", "ipmitool", "path to the ipmitool binary")
@@ -132,7 +132,7 @@ func cmdDiscover(args []string) error {
 			merged = !rep.IsEmpty()
 		} else if !errors.Is(loadErr, os.ErrNotExist) {
 			fmt.Fprintf(os.Stderr,
-				"warning: could not read existing config at %s to preserve your curves/statsd/thresholds from it (%v); writing fresh defaults instead\n",
+				"warning: could not read existing config at %s to preserve your curves/telemetry/thresholds from it (%v); writing fresh defaults instead\n",
 				*configPath, loadErr)
 		}
 	}
@@ -146,7 +146,7 @@ func cmdDiscover(args []string) error {
 	fmt.Printf("\nWrote %s with %d sensors and %d groups (%d enabled).\n",
 		*configPath, len(cfg.Sensors), len(cfg.Groups), countEnabled(cfg))
 	if merged {
-		fmt.Println("Curves/StatsD/thresholds above were kept from your existing config, but the underlying")
+		fmt.Println("Curves/telemetry/thresholds above were kept from your existing config, but the underlying")
 		fmt.Println("sensors may have changed - ALWAYS dry-run before trusting it:")
 	} else {
 		fmt.Println("Review it, then test with:")
@@ -166,6 +166,9 @@ func printMergeReport(rep discover.MergeReport) {
 	fmt.Println("\nPreserved from the existing config (pass --force-reset to skip this and fully regenerate):")
 	if rep.StatsDPreserved {
 		fmt.Println("  - StatsD settings")
+	}
+	if rep.PrometheusPreserved {
+		fmt.Println("  - Prometheus settings")
 	}
 	if len(rep.CurvesPreserved) > 0 {
 		fmt.Printf("  - curve/enabled/aggregation for groups: %s\n", strings.Join(rep.CurvesPreserved, ", "))

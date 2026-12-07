@@ -218,20 +218,27 @@ type StatsD struct {
 	Prefix  string `yaml:"prefix"`
 }
 
+// Prometheus controls the optional HTTP scrape endpoint.
+type Prometheus struct {
+	Enabled    bool   `yaml:"enabled"`
+	ListenAddr string `yaml:"listen_addr"`
+}
+
 // Config is the full on-disk configuration file.
 type Config struct {
-	Version      int       `yaml:"version"`
-	IpmitoolPath string    `yaml:"ipmitool_path"`
-	SmartctlPath string    `yaml:"smartctl_path"`
-	PollInterval Duration  `yaml:"poll_interval"`
-	Dell         DellRaw   `yaml:"dell"`
-	Smoothing    Smoothing `yaml:"smoothing"`
-	Safety       Safety    `yaml:"safety"`
-	Sensors      []Sensor  `yaml:"sensors"`
-	Groups       []Group   `yaml:"groups"`
-	Logging      Logging   `yaml:"logging"`
-	StatsD       StatsD    `yaml:"statsd"`
-	LegacyMQTT   bool      `yaml:"-"`
+	Version      int        `yaml:"version"`
+	IpmitoolPath string     `yaml:"ipmitool_path"`
+	SmartctlPath string     `yaml:"smartctl_path"`
+	PollInterval Duration   `yaml:"poll_interval"`
+	Dell         DellRaw    `yaml:"dell"`
+	Smoothing    Smoothing  `yaml:"smoothing"`
+	Safety       Safety     `yaml:"safety"`
+	Sensors      []Sensor   `yaml:"sensors"`
+	Groups       []Group    `yaml:"groups"`
+	Logging      Logging    `yaml:"logging"`
+	StatsD       StatsD     `yaml:"statsd"`
+	Prometheus   Prometheus `yaml:"prometheus"`
+	LegacyMQTT   bool       `yaml:"-"`
 }
 
 // SensorByID returns the sensor with the given ID, or nil.
@@ -258,6 +265,9 @@ func (c *Config) Validate() error {
 	}
 	if c.StatsD.Enabled && c.StatsD.Addr == "" {
 		return fmt.Errorf("statsd.enabled is true but statsd.addr is empty")
+	}
+	if c.Prometheus.Enabled && c.Prometheus.ListenAddr == "" {
+		return fmt.Errorf("prometheus.enabled is true but prometheus.listen_addr is empty")
 	}
 	if c.Smoothing.EMAAlpha <= 0 || c.Smoothing.EMAAlpha > 1 {
 		return fmt.Errorf("smoothing.ema_alpha must be in (0,1]")

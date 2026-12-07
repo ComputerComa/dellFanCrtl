@@ -38,8 +38,9 @@ func Default() Config {
 			MaxConsecutiveErrors: 5,
 			RevertOnExit:         true,
 		},
-		Logging: Logging{Level: "info"},
-		StatsD:  StatsD{Addr: "127.0.0.1:8125", Prefix: "dellfanctl"},
+		Logging:    Logging{Level: "info"},
+		StatsD:     StatsD{Addr: "127.0.0.1:8125", Prefix: "dellfanctl"},
+		Prometheus: Prometheus{ListenAddr: "0.0.0.0:9836"},
 	}
 }
 

@@ -8,19 +8,15 @@ import (
 	"time"
 
 	"dellfanctl/internal/model"
+	"dellfanctl/internal/telemetry"
 )
 
 const queueSize = 16
 
-type Gauge struct {
-	Name  string
-	Value float64
-}
-
 type Publisher struct {
 	conn   *net.UDPConn
 	prefix string
-	queue  chan []Gauge
+	queue  chan []telemetry.Gauge
 	done   chan struct{}
 }
 
@@ -40,14 +36,14 @@ func New(cfg model.StatsD) (*Publisher, error) {
 	if err != nil {
 		return nil, err
 	}
-	p := &Publisher{conn: conn, prefix: cfg.Prefix, queue: make(chan []Gauge, queueSize), done: make(chan struct{})}
+	p := &Publisher{conn: conn, prefix: cfg.Prefix, queue: make(chan []telemetry.Gauge, queueSize), done: make(chan struct{})}
 	go p.write()
 	return p, nil
 }
 
 // Publish takes ownership of a tick's gauges. Only the control loop calls
 // Publish and Close. On overflow, the oldest pending tick is discarded.
-func (p *Publisher) Publish(gauges []Gauge) {
+func (p *Publisher) Publish(gauges []telemetry.Gauge) {
 	if p == nil {
 		return
 	}
@@ -89,7 +85,7 @@ func (p *Publisher) Close() {
 	<-p.done
 }
 
-func formatGauge(prefix string, gauge Gauge) []byte {
+func formatGauge(prefix string, gauge telemetry.Gauge) []byte {
 	return fmt.Appendf(nil, "%s.%s:%.2f|g", prefix, gauge.Name, gauge.Value)
 }
 
