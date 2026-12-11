@@ -1,0 +1,86 @@
+{{define "content"}}
+<meta http-equiv="refresh" content="5">
+
+<section class="cards">
+  <div class="card">
+    <h2>Fan control</h2>
+    {{if .HasSnapshot}}
+      <p class="big {{modeClass .Snapshot.Mode}}">{{modeLabel .Snapshot.Mode}}</p>
+      {{if .Snapshot.Reason}}<p class="muted">{{.Snapshot.Reason}}</p>{{end}}
+      {{if .Snapshot.HasPWM}}
+        <dl>
+          <dt>Desired</dt><dd>{{fmtPct .Snapshot.PWMDesired}}</dd>
+          <dt>Commanded</dt><dd>{{fmtPct .Snapshot.PWMCommanded}}</dd>
+        </dl>
+      {{else}}
+        <p class="muted">Not commanding fan speed (iDRAC automatic mode).</p>
+      {{end}}
+      <p class="muted">last tick {{.Snapshot.Time.Format "15:04:05"}}</p>
+    {{else}}
+      <p class="muted">No tick has completed yet.</p>
+    {{end}}
+  </div>
+
+  <div class="card">
+    <h2>Inventory</h2>
+    {{if .Gate.OK}}
+      <p class="big ok">matches approved inventory</p>
+      <p class="muted">{{len .Gate.Sensors}} approved sensor(s)</p>
+    {{else}}
+      <p class="big warn">approval required</p>
+      <p class="muted">{{.Gate.Reason}}</p>
+      <p><a class="button" href="/inventory">Review and approve</a></p>
+    {{end}}
+    {{if .Gate.Approved}}
+      <p class="muted">approved {{.Gate.ApprovedAt.Format "2006-01-02 15:04"}} by {{.Gate.ApprovedBy}}</p>
+    {{end}}
+  </div>
+</section>
+
+{{if .HasSnapshot}}
+<section>
+  <h2>Groups</h2>
+  <table>
+    <thead><tr><th>Group</th><th>Selects</th><th>Aggregation</th><th>Value</th><th>Curve &rarr; fan</th><th>Members</th><th>State</th></tr></thead>
+    <tbody>
+    {{range .Snapshot.Groups}}
+      <tr class="{{if not .Enabled}}disabled{{end}}">
+        <td>{{.Name}}</td>
+        <td>{{classes .Classes}}</td>
+        <td>{{.Aggregation}}</td>
+        <td>{{if .HasValue}}{{fmtFloat .Value}}{{else}}-{{end}}</td>
+        <td>{{if .HasValue}}{{fmtPct .FanPct}}{{else}}-{{end}}</td>
+        <td>{{len .Members}}</td>
+        <td>{{if .Enabled}}enabled{{else}}disabled{{end}}</td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2>Sensors</h2>
+  <table>
+    <thead><tr><th>Sensor</th><th>Class</th><th>Reading</th><th>Address</th><th>Limits</th><th>State</th></tr></thead>
+    <tbody>
+    {{range .Snapshot.Sensors}}
+      <tr class="{{if .Stale}}stale{{end}}">
+        <td>{{.Name}}<div class="muted">{{.ID}}</div></td>
+        <td>{{.Class}}</td>
+        <td>{{if .HasValue}}{{fmtFloat .Value}} {{.Unit}}{{else}}-{{end}}</td>
+        <td class="muted">{{.Address}}{{if .Model}}<div>{{.Model}}{{if .Serial}} / {{.Serial}}{{end}}</div>{{end}}</td>
+        <td class="muted">
+          {{if .CritC}}crit {{fmtFloat .CritC}}C{{end}}
+          {{if .MinRPM}}min {{fmtFloat .MinRPM}} RPM{{end}}
+        </td>
+        <td>
+          {{if .Stale}}<span class="badge warn">stale {{.StaleTicks}}</span>{{else}}<span class="badge ok">ok</span>{{end}}
+          {{if .Required}}<span class="badge">required</span>{{end}}
+        </td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+</section>
+{{end}}
+{{end}}

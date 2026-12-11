@@ -1,0 +1,162 @@
+:root {
+  --bg: #11161b;
+  --panel: #1a222b;
+  --line: #2b3641;
+  --text: #dfe6ec;
+  --muted: #8d9aa7;
+  --ok: #4ec98b;
+  --warn: #e3b341;
+  --bad: #e5645f;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+header {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 12px 20px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+  flex-wrap: wrap;
+}
+
+.brand { font-weight: 700; letter-spacing: 0.02em; }
+
+nav { display: flex; gap: 14px; }
+nav a { color: var(--muted); text-decoration: none; }
+nav a:hover { color: var(--text); }
+
+.mode { margin-left: auto; font-weight: 600; }
+.mode .reason { display: block; font-weight: 400; font-size: 12px; color: var(--muted); }
+
+main { padding: 20px; max-width: 1200px; margin: 0 auto; }
+
+section { margin-bottom: 28px; }
+
+h2 { font-size: 16px; margin: 0 0 10px; }
+h3 { font-size: 14px; margin: 16px 0 8px; }
+
+.cards { display: flex; gap: 16px; flex-wrap: wrap; }
+
+.card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 16px;
+  min-width: 280px;
+  flex: 1;
+}
+
+.big { font-size: 18px; font-weight: 600; margin: 4px 0; }
+.ok { color: var(--ok); }
+.warn { color: var(--warn); }
+.bad { color: var(--bad); }
+.muted { color: var(--muted); font-size: 12px; }
+
+table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+tr.disabled { opacity: 0.55; }
+tr.stale td { background: rgba(227, 179, 65, 0.08); }
+
+dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 8px 0; }
+dt { color: var(--muted); }
+dd { margin: 0; }
+
+.counts { grid-template-columns: repeat(2, auto); }
+
+.badge {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  font-size: 11px;
+  margin-right: 4px;
+}
+.badge.ok { border-color: var(--ok); }
+.badge.warn { border-color: var(--warn); }
+
+.flash {
+  padding: 10px 14px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  margin-bottom: 16px;
+  background: var(--panel);
+}
+.flash.ok { border-color: var(--ok); }
+.flash.warn { border-color: var(--warn); }
+.flash.bad { border-color: var(--bad); }
+
+fieldset {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  margin: 0 0 16px;
+  padding: 14px;
+  background: var(--panel);
+}
+legend { padding: 0 6px; font-weight: 600; }
+fieldset.group { display: grid; gap: 8px; }
+fieldset.group.new { border-style: dashed; }
+
+label { display: block; font-size: 12px; color: var(--muted); }
+label.inline { display: inline-flex; align-items: center; gap: 6px; }
+
+input[type="text"], input[type="password"], select, textarea {
+  width: 100%;
+  margin-top: 4px;
+  padding: 6px 8px;
+  background: #0e1317;
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  font: inherit;
+}
+input[type="checkbox"] { width: auto; margin: 0; }
+textarea { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+
+button, .button {
+  background: #26323d;
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 7px 14px;
+  font: inherit;
+  cursor: pointer;
+  text-decoration: none;
+  display: inline-block;
+}
+button:hover, .button:hover { background: #30404d; }
+button[disabled] { opacity: 0.5; cursor: not-allowed; }
+
+form.inline { display: inline-block; margin-right: 8px; }
+
+pre, code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+pre { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 10px; overflow-x: auto; }
+code { font-size: 12px; }
+
+ul.diff { list-style: none; padding: 0; margin: 0; }
+ul.diff li {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line);
+  white-space: pre-wrap;
+}
+
+footer {
+  display: flex;
+  gap: 20px;
+  padding: 12px 20px;
+  color: var(--muted);
+  font-size: 12px;
+  border-top: 1px solid var(--line);
+  flex-wrap: wrap;
+}

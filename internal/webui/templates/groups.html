@@ -1,0 +1,75 @@
+{{define "content"}}
+<section>
+  <h2>Groups and fan curves</h2>
+  <p class="muted">
+    Membership follows discovery: a group selects sensors from the approved inventory by class,
+    by name pattern, or by explicit id. A newly approved drive joins <code>disks</code> on its own -
+    you never list individual drives here. Curves are <code>temp_c,fan_pct</code>, one point per line.
+  </p>
+
+  {{if .Policy}}
+  <form method="post" action="/groups">
+    <input type="hidden" name="group.count" value="{{len .Policy.Groups}}">
+
+    {{range $i, $g := .Policy.Groups}}
+    <fieldset class="group">
+      <legend>{{$g.Name}}</legend>
+      <input type="hidden" name="group.{{$i}}.name" value="{{$g.Name}}">
+      <label class="inline"><input type="checkbox" name="group.{{$i}}.enabled" {{if $g.Enabled}}checked{{end}}> enabled</label>
+
+      <label>Classes (comma separated)
+        <input type="text" name="group.{{$i}}.classes" value="{{classes $g.Classes}}" placeholder="disk">
+      </label>
+      <label>Name pattern (regex, optional)
+        <input type="text" name="group.{{$i}}.match" value="{{$g.Match}}" placeholder="^Disk 1[0-9] ">
+      </label>
+      <label>Explicit sensor ids (optional)
+        <input type="text" name="group.{{$i}}.sensor_ids" value="{{join $g.SensorIDs ", "}}">
+      </label>
+      <label>Aggregation
+        <select name="group.{{$i}}.aggregation">
+          <option value="max" {{if eq $g.Aggregation "max"}}selected{{end}}>max</option>
+          <option value="avg" {{if eq $g.Aggregation "avg"}}selected{{end}}>avg</option>
+          <option value="min" {{if eq $g.Aggregation "min"}}selected{{end}}>min</option>
+        </select>
+      </label>
+      <label>Curve
+        <textarea name="group.{{$i}}.curve" rows="6" spellcheck="false">{{curveText $g.Curve}}</textarea>
+      </label>
+    </fieldset>
+    {{end}}
+
+    {{$new := len .Policy.Groups}}
+    <fieldset class="group new">
+      <legend>Add a group</legend>
+      <label>Name
+        <input type="text" name="group.{{$new}}.name" placeholder="nvme">
+      </label>
+      <label class="inline"><input type="checkbox" name="group.{{$new}}.enabled" checked> enabled</label>
+      <label>Classes
+        <input type="text" name="group.{{$new}}.classes" placeholder="disk">
+      </label>
+      <label>Name pattern (regex, optional)
+        <input type="text" name="group.{{$new}}.match">
+      </label>
+      <label>Explicit sensor ids (optional)
+        <input type="text" name="group.{{$new}}.sensor_ids">
+      </label>
+      <label>Aggregation
+        <select name="group.{{$new}}.aggregation">
+          <option value="max" selected>max</option>
+          <option value="avg">avg</option>
+          <option value="min">min</option>
+        </select>
+      </label>
+      <label>Curve
+        <textarea name="group.{{$new}}.curve" rows="4" spellcheck="false" placeholder="30,20&#10;60,100"></textarea>
+      </label>
+    </fieldset>
+
+    <button type="submit">Save groups and curves</button>
+    <p class="muted">Saving rewrites the policy file. Fan speed is not affected until the control loop picks it up on its next tick.</p>
+  </form>
+  {{end}}
+</section>
+{{end}}

@@ -70,6 +70,9 @@ func (p *Publisher) write() {
 		p.conn.SetWriteDeadline(time.Now().Add(50 * time.Millisecond))
 		seen := make(map[string]bool, len(gauges))
 		for _, gauge := range gauges {
+			if gauge.NoStatsD {
+				continue
+			}
 			name := gauge.StatsDName()
 			if seen[name] {
 				continue

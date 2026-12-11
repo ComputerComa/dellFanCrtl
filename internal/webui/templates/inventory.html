@@ -1,0 +1,56 @@
+{{define "content"}}
+<section>
+  <h2>Inventory status</h2>
+  {{if .Gate.OK}}
+    <p class="flash ok">Live hardware matches the approved inventory. Manual fan control is allowed.</p>
+  {{else}}
+    <p class="flash warn">
+      Manual fan control is blocked and the iDRAC stays in automatic mode.
+      {{if .Gate.Incomplete}}Discovery is incomplete.{{end}}
+      {{if .Gate.Pending}}Hardware differs from the approved inventory.{{end}}
+    </p>
+  {{end}}
+
+  <dl class="counts">
+    <dt>Added</dt><dd>{{.Gate.Counts.Added}}</dd>
+    <dt>Missing</dt><dd>{{.Gate.Counts.Missing}}</dd>
+    <dt>Replaced</dt><dd>{{.Gate.Counts.Replaced}}</dd>
+    <dt>Reclassified</dt><dd>{{.Gate.Counts.Reclassified}}</dd>
+    <dt>Changed</dt><dd>{{.Gate.Counts.Changed}}</dd>
+    <dt>Incomplete</dt><dd>{{.Gate.Counts.Incomplete}}</dd>
+    <dt>Last probe</dt><dd>{{.Gate.ProbedAt.Format "2006-01-02 15:04:05"}}</dd>
+  </dl>
+
+  {{if .Gate.Lines}}
+    <h3>Pending differences</h3>
+    <ul class="diff">
+      {{range .Gate.Lines}}<li>{{.}}</li>{{end}}
+    </ul>
+  {{else}}
+    <p class="muted">No differences reported by the last probe.</p>
+  {{end}}
+</section>
+
+<section>
+  <h2>Approve</h2>
+  <p class="muted">
+    Approving re-probes hardware right now and adopts the result as the approved inventory.
+    Tuned curves, thresholds, group definitions and reporting settings are not touched - only the
+    record of what hardware exists changes. Nothing is ever adopted automatically.
+  </p>
+  <form method="post" action="/inventory/rescan" class="inline">
+    <button type="submit">Re-probe hardware</button>
+  </form>
+  <form method="post" action="/inventory/approve">
+    <label><input type="checkbox" name="confirm" value="yes"> I have reviewed the differences above</label>
+    <button type="submit" {{if .Gate.OK}}disabled{{end}}>Approve current hardware</button>
+    {{if .Gate.OK}}<span class="muted">Nothing to approve.</span>{{end}}
+  </form>
+</section>
+
+<section>
+  <h2>Headless equivalents</h2>
+  <pre>dellfanctl inventory status
+dellfanctl inventory approve --yes</pre>
+</section>
+{{end}}

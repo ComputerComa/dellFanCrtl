@@ -1,0 +1,24 @@
+{{define "header"}}
+<header>
+  <div class="brand">dellfanctl</div>
+  <nav>
+    <a href="/">Dashboard</a>
+    <a href="/hardware">Hardware</a>
+    <a href="/inventory">Inventory</a>
+    <a href="/groups">Groups &amp; curves</a>
+    <a href="/reporting">Reporting</a>
+  </nav>
+  <div class="mode {{modeClass .Snapshot.Mode}}">
+    {{modeLabel .Snapshot.Mode}}
+    {{if .Snapshot.Reason}}<span class="reason">{{.Snapshot.Reason}}</span>{{end}}
+  </div>
+</header>
+{{end}}
+
+{{define "footer"}}
+<footer>
+  <span>policy: {{.PolicyPath}}</span>
+  <span>inventory: {{.InventoryPath}}</span>
+  <span>rendered {{.Now.Format "2006-01-02 15:04:05"}}</span>
+</footer>
+{{end}}

@@ -10,6 +10,17 @@ type Gauge struct {
 	Name   string
 	Labels map[string]string
 	Value  float64
+
+	// Unit and DeviceClass are optional metadata used by structured sinks
+	// (MQTT/Home Assistant discovery, Zabbix) to describe the series.
+	Unit        string
+	DeviceClass string
+
+	// NoStatsD suppresses this gauge on the legacy StatsD wire. StatsD has
+	// no labels, so per-sensor series would flatten into unbounded new
+	// metric names; keeping them off that wire leaves existing Netdata
+	// charts byte-for-byte unchanged.
+	NoStatsD bool
 }
 
 // StatsDName returns the metric leaf used on the StatsD wire.

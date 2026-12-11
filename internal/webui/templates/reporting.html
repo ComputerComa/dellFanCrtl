@@ -1,0 +1,73 @@
+{{define "content"}}
+<section>
+  <h2>Reporting</h2>
+  <p class="muted">
+    Every integration publishes from the same discovered sensor model. Changes apply on the next tick;
+    MQTT and Zabbix connections are re-established when their settings change.
+  </p>
+
+  {{if .Policy}}
+  <form method="post" action="/reporting">
+    <fieldset>
+      <legend>Prometheus</legend>
+      <label class="inline"><input type="checkbox" name="prometheus.enabled" {{if .Policy.Prometheus.Enabled}}checked{{end}}> enabled</label>
+      <label>Listen address <input type="text" name="prometheus.listen_addr" value="{{.Policy.Prometheus.ListenAddr}}"></label>
+      <p class="muted">Adds per-sensor series (<code>dellfanctl_sensor_value{sensor,class,name,source}</code>) alongside the existing metrics.</p>
+    </fieldset>
+
+    <fieldset>
+      <legend>StatsD</legend>
+      <label class="inline"><input type="checkbox" name="statsd.enabled" {{if .Policy.StatsD.Enabled}}checked{{end}}> enabled</label>
+      <label>Address <input type="text" name="statsd.addr" value="{{.Policy.StatsD.Addr}}"></label>
+      <label>Prefix <input type="text" name="statsd.prefix" value="{{.Policy.StatsD.Prefix}}"></label>
+      <p class="muted">Legacy wire format, unchanged: per-sensor series are deliberately not flattened onto it.</p>
+    </fieldset>
+
+    <fieldset>
+      <legend>MQTT</legend>
+      <label class="inline"><input type="checkbox" name="mqtt.enabled" {{if .Policy.MQTT.Enabled}}checked{{end}}> enabled</label>
+      <label>Broker <input type="text" name="mqtt.broker" value="{{.Policy.MQTT.Broker}}" placeholder="192.168.1.10"></label>
+      <label>Port <input type="text" name="mqtt.port" value="{{.Policy.MQTT.Port}}"></label>
+      <label>Client id <input type="text" name="mqtt.client_id" value="{{.Policy.MQTT.ClientID}}" placeholder="dellfanctl-&lt;hostname&gt;"></label>
+      <label>Username <input type="text" name="mqtt.username" value="{{.Policy.MQTT.Username}}"></label>
+      <label>Password <input type="password" name="mqtt.password" placeholder="(unchanged)"></label>
+      <label>Node id <input type="text" name="mqtt.node_id" value="{{.Policy.MQTT.NodeID}}" placeholder="(hostname)"></label>
+      <label>Topic prefix <input type="text" name="mqtt.topic_prefix" value="{{.Policy.MQTT.TopicPrefix}}"></label>
+      <label class="inline"><input type="checkbox" name="mqtt.ha_discovery" {{if .Policy.MQTT.HADiscovery}}checked{{end}}> Home Assistant discovery</label>
+      <label>Discovery prefix <input type="text" name="mqtt.discovery_prefix" value="{{.Policy.MQTT.DiscoveryPrefix}}"></label>
+      <label class="inline"><input type="checkbox" name="mqtt.retain" {{if .Policy.MQTT.Retain}}checked{{end}}> retain state topics</label>
+      <label>Publish interval <input type="text" name="mqtt.publish_interval" value="{{.Policy.MQTT.PublishInterval}}" placeholder="5s"></label>
+    </fieldset>
+
+    <fieldset>
+      <legend>Zabbix</legend>
+      <label class="inline"><input type="checkbox" name="zabbix.enabled" {{if .Policy.Zabbix.Enabled}}checked{{end}}> enabled</label>
+      <label>Server <input type="text" name="zabbix.server" value="{{.Policy.Zabbix.Server}}" placeholder="192.168.1.20"></label>
+      <label>Port <input type="text" name="zabbix.port" value="{{.Policy.Zabbix.Port}}"></label>
+      <label>Host (as named in Zabbix) <input type="text" name="zabbix.host" value="{{.Policy.Zabbix.Host}}"></label>
+      <label>Key prefix <input type="text" name="zabbix.key_prefix" value="{{.Policy.Zabbix.KeyPrefix}}"></label>
+      <label class="inline"><input type="checkbox" name="zabbix.send_discovery" {{if .Policy.Zabbix.SendDiscovery}}checked{{end}}> send low-level discovery</label>
+      <label>Sensor discovery key <input type="text" name="zabbix.discovery_key" value="{{.Policy.Zabbix.DiscoveryKey}}"></label>
+      <label>Group discovery key <input type="text" name="zabbix.group_discovery_key" value="{{.Policy.Zabbix.GroupDiscoveryKey}}"></label>
+      <label>Publish interval <input type="text" name="zabbix.publish_interval" value="{{.Policy.Zabbix.PublishInterval}}" placeholder="30s"></label>
+      <p class="muted">
+        Readings are trapper values keyed <code>&lt;prefix&gt;.sensor[&lt;id&gt;]</code>; discovery rows carry
+        <code>{#SENSOR.ID}</code>, <code>{#SENSOR.CLASS}</code>, <code>{#SENSOR.UNIT}</code> and friends, so one
+        item prototype creates items for new sensors.
+      </p>
+    </fieldset>
+
+    <button type="submit">Save reporting settings</button>
+  </form>
+
+  <fieldset>
+    <legend>Web UI (applies on restart)</legend>
+    <p class="muted">
+      listen <code>{{.Policy.WebUI.ListenAddr}}</code>,
+      auth token {{if .Policy.WebUI.AuthToken}}set{{else}}not set{{end}}.
+      Edit these in the policy file and restart the service.
+    </p>
+  </fieldset>
+  {{end}}
+</section>
+{{end}}

@@ -1,0 +1,156 @@
+# Zabbix template for dellfanctl (starting point).
+#
+# This is a *starting point*, not a tested export: it was written by hand
+# against the Zabbix 6.0 template schema and has not been imported into a
+# live Zabbix server. Expect to adjust it (or to build the same objects by
+# hand in the UI) on first import.
+#
+# The design goal is that you never maintain one item per sensor:
+#
+#   * one trapper discovery item receives low-level discovery JSON from
+#     dellfanctl and creates item prototypes for every discovered sensor;
+#   * one item prototype per sensor value (temperature / RPM) and one for
+#     the stale flag;
+#   * a handful of fixed trapper items carry the daemon's state.
+#
+# Import: Configuration -> Templates -> Import, then link the template to
+# the host named in zabbix.host (the name must match exactly).
+#
+# Keys published by dellfanctl (see internal/reporting/zabbix.go):
+#   <prefix>.sensor[<sensor id>]            float, smoothed reading
+#   <prefix>.sensor.stale[<sensor id>]      0/1
+#   <prefix>.group[<group name>]            float, aggregated group value
+#   <prefix>.group.fan_pct[<group name>]    float, curve output for the group
+#   <prefix>.pwm.desired / .pwm.commanded   float
+#   <prefix>.mode                           string
+#   <prefix>.pending_approval               0/1
+#   <prefix>.discovery_incomplete           0/1
+#   <prefix>.fault_active                   0/1
+#   <prefix>.drift                          integer count of pending differences
+#   <prefix>.last_tick                      unix timestamp
+#
+# LLD macros: {#SENSOR.ID} {#SENSOR.NAME} {#SENSOR.CLASS} {#SENSOR.SOURCE}
+#             {#SENSOR.UNIT} {#SENSOR.ADDR} {#SENSOR.MODEL} {#SENSOR.SERIAL}
+#             {#GROUP.NAME} {#GROUP.LABEL} {#GROUP.AGGREGATION}
+
+zabbix_export:
+  version: '6.0'
+  templates:
+    - uuid: 4f2a1c1e6b7d4f0a9c2d8e3b5a7c9d10
+      name: 'dellfanctl'
+      description: 'Fan control daemon for Dell PowerEdge (ipmitool + smartctl)'
+      groups:
+        - name: 'Templates/Applications'
+      discovery_rules:
+        - uuid: 9a1b2c3d4e5f60718293a4b5c6d7e8f
+          name: 'dellfanctl sensors'
+          type: TRAPPER
+          key: 'dellfanctl.sensors.discovery'
+          lifetime: 7d
+          description: 'Low-level discovery data published by dellfanctl'
+          item_prototypes:
+            - uuid: 11111111111111111111111111111111
+              name: 'dellfanctl {#SENSOR.NAME} value'
+              type: TRAPPER
+              key: 'dellfanctl.sensor[{#SENSOR.ID}]'
+              value_type: FLOAT
+              units: '{#SENSOR.UNIT}'
+              delay: '0'
+              description: 'Smoothed reading for {#SENSOR.NAME} ({#SENSOR.CLASS}, {#SENSOR.ADDR})'
+              tags:
+                - tag: 'class'
+                  value: '{#SENSOR.CLASS}'
+                - tag: 'sensor'
+                  value: '{#SENSOR.ID}'
+            - uuid: 22222222222222222222222222222222
+              name: 'dellfanctl {#SENSOR.NAME} stale'
+              type: TRAPPER
+              key: 'dellfanctl.sensor.stale[{#SENSOR.ID}]'
+              value_type: UNSIGNED
+              delay: '0'
+              description: '1 when the sensor could not be read on the last tick'
+              trigger_prototypes:
+                - uuid: 33333333333333333333333333333333
+                  name: 'dellfanctl {#SENSOR.NAME} is stale'
+                  expression: 'last(/dellfanctl/dellfanctl.sensor.stale[{#SENSOR.ID}])=1'
+                  priority: WARNING
+        - uuid: 44444444444444444444444444444444
+          name: 'dellfanctl groups'
+          type: TRAPPER
+          key: 'dellfanctl.groups.discovery'
+          lifetime: 7d
+          item_prototypes:
+            - uuid: 55555555555555555555555555555555
+              name: 'dellfanctl group {#GROUP.LABEL} value'
+              type: TRAPPER
+              key: 'dellfanctl.group[{#GROUP.NAME}]'
+              value_type: FLOAT
+              delay: '0'
+              description: 'Aggregated ({#GROUP.AGGREGATION}) group value'
+            - uuid: 66666666666666666666666666666666
+              name: 'dellfanctl group {#GROUP.LABEL} fan percent'
+              type: TRAPPER
+              key: 'dellfanctl.group.fan_pct[{#GROUP.NAME}]'
+              value_type: FLOAT
+              units: '%'
+              delay: '0'
+      items:
+        - uuid: 77777777777777777777777777777777
+          name: 'dellfanctl fan desired percent'
+          type: TRAPPER
+          key: 'dellfanctl.pwm.desired'
+          value_type: FLOAT
+          units: '%'
+          delay: '0'
+        - uuid: 88888888888888888888888888888888
+          name: 'dellfanctl fan commanded percent'
+          type: TRAPPER
+          key: 'dellfanctl.pwm.commanded'
+          value_type: FLOAT
+          units: '%'
+          delay: '0'
+        - uuid: 99999999999999999999999999999999
+          name: 'dellfanctl mode'
+          type: TRAPPER
+          key: 'dellfanctl.mode'
+          value_type: CHAR
+          delay: '0'
+          description: 'manual | auto_pending | auto_incomplete | auto_fallback | starting'
+        - uuid: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          name: 'dellfanctl inventory approval pending'
+          type: TRAPPER
+          key: 'dellfanctl.pending_approval'
+          value_type: UNSIGNED
+          delay: '0'
+          trigger_prototypes: []
+        - uuid: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+          name: 'dellfanctl discovery incomplete'
+          type: TRAPPER
+          key: 'dellfanctl.discovery_incomplete'
+          value_type: UNSIGNED
+          delay: '0'
+        - uuid: cccccccccccccccccccccccccccccccc
+          name: 'dellfanctl safety fallback active'
+          type: TRAPPER
+          key: 'dellfanctl.fault_active'
+          value_type: UNSIGNED
+          delay: '0'
+        - uuid: dddddddddddddddddddddddddddddddd
+          name: 'dellfanctl pending inventory differences'
+          type: TRAPPER
+          key: 'dellfanctl.drift'
+          value_type: UNSIGNED
+          delay: '0'
+        - uuid: eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+          name: 'dellfanctl last tick'
+          type: TRAPPER
+          key: 'dellfanctl.last_tick'
+          value_type: UNSIGNED
+          units: 'unixtime'
+          delay: '0'
+      triggers:
+        - uuid: ffffffffffffffffffffffffffffffff
+          name: 'dellfanctl is not in manual fan control'
+          expression: 'last(/dellfanctl/dellfanctl.mode)<>manual'
+          priority: INFO
+          description: 'The iDRAC is running its own automatic curve: either inventory approval is pending, discovery is incomplete, or the safety fallback engaged.'

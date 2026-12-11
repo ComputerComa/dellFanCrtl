@@ -1,0 +1,57 @@
+{{define "content"}}
+<meta http-equiv="refresh" content="10">
+
+<section>
+  <h2>Approved hardware inventory</h2>
+  <p class="muted">
+    This is what an operator explicitly approved. The daemon only enters manual fan control
+    while a fresh probe of live hardware matches it. File: <code>{{.InventoryPath}}</code>
+  </p>
+  {{if .Approved}}
+    <p class="muted">Approved {{.Approved.ApprovedAt.Format "2006-01-02 15:04:05"}} by {{.Approved.ApprovedBy}}</p>
+    <table>
+      <thead><tr><th>ID</th><th>Name</th><th>Class</th><th>Source</th><th>Address</th><th>Model</th><th>Serial</th><th>Limits</th></tr></thead>
+      <tbody>
+      {{range .Approved.Sensors}}
+        <tr>
+          <td><code>{{.ID}}</code></td>
+          <td>{{.Name}}</td>
+          <td>{{.Class}}</td>
+          <td>{{.Source}}</td>
+          <td class="muted">{{.Address}}</td>
+          <td>{{.Model}}</td>
+          <td>{{.Serial}}</td>
+          <td class="muted">
+            {{if .WarnC}}warn {{fmtFloat .WarnC}}C {{end}}
+            {{if .CritC}}crit {{fmtFloat .CritC}}C {{end}}
+            {{if .MinRPM}}min {{fmtFloat .MinRPM}} RPM{{end}}
+          </td>
+        </tr>
+      {{end}}
+      </tbody>
+    </table>
+  {{else}}
+    <p class="flash warn">No approved inventory yet. Run <code>dellfanctl inventory approve</code> or approve from the Inventory page.</p>
+  {{end}}
+</section>
+
+{{if .HasSnapshot}}
+<section>
+  <h2>Live readings</h2>
+  <table>
+    <thead><tr><th>Sensor</th><th>Class</th><th>Reading</th><th>Smoothed</th><th>State</th></tr></thead>
+    <tbody>
+    {{range .Snapshot.Sensors}}
+      <tr class="{{if .Stale}}stale{{end}}">
+        <td>{{.Name}}</td>
+        <td>{{.Class}}</td>
+        <td>{{if .HasValue}}{{fmtFloat .Raw}} {{.Unit}}{{else}}-{{end}}</td>
+        <td>{{if .HasValue}}{{fmtFloat .Value}} {{.Unit}}{{else}}-{{end}}</td>
+        <td>{{if .Stale}}<span class="badge warn">stale {{.StaleTicks}}</span>{{else}}<span class="badge ok">ok</span>{{end}}</td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+</section>
+{{end}}
+{{end}}

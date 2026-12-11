@@ -1,13 +1,15 @@
-# dellfanctl configuration example.
+# dellfanctl configuration example (v2 policy).
 #
-# In practice, don't hand-write this: run `dellfanctl discover` on the
-# target machine and it will generate a complete file shaped exactly like
-# this, populated with your actual sensors. This example exists to show the
-# shape of the file and explain each field; it is deliberately small.
+# This file is POLICY ONLY. Which sensors exist is recorded separately in
+# the operator-approved hardware inventory (inventory.yaml by default), so
+# you never maintain a sensor list here. Groups select sensors from that
+# inventory by class or pattern, which means a newly approved drive joins
+# "disks" without anyone editing this file.
 #
-# See README.md for the full explanation of how the control loop uses this.
+# See README.md for the full explanation, and the "Upgrading from v1"
+# section for migrating an existing config.
 
-version: 1
+version: 2
 ipmitool_path: ipmitool
 smartctl_path: smartctl
 poll_interval: 5s
@@ -43,65 +45,31 @@ safety:
   # so you find out immediately instead of noticing the fans an hour later.
   # Runs via `/bin/sh -c`, asynchronously (never blocks a tick), with a
   # bounded timeout, and even in --dry-run so you can safely test it fires.
-  # Env vars: DELLFANCTL_EVENT=fallback|recover, DELLFANCTL_REASON=<why>
-  # (fallback only), DELLFANCTL_NODE, DELLFANCTL_TIME.
+  # Env vars: DELLFANCTL_EVENT=fallback|recover|pending, DELLFANCTL_REASON=<why>
+  # (fallback and pending only), DELLFANCTL_NODE, DELLFANCTL_TIME.
   # on_fallback_cmd: "curl -s -d \"dellfanctl on $DELLFANCTL_NODE: $DELLFANCTL_REASON\" ntfy.sh/your-topic"
   # on_recover_cmd:  "curl -s -d \"dellfanctl on $DELLFANCTL_NODE: back to normal\" ntfy.sh/your-topic"
+  # on_pending_cmd:  "curl -s -d \"dellfanctl on $DELLFANCTL_NODE: inventory approval pending: $DELLFANCTL_REASON\" ntfy.sh/your-topic"
 
-sensors:
-  - id: ipmi-cpu1-temp
-    name: CPU1 Temp
-    class: cpu
-    source: ipmi
-    ipmi_name: Temp     # exact name from `ipmitool sensor list`
-    occurrence: 1       # 1st sensor named "Temp" (some boards reuse names across CPUs)
-    required: true      # staleness trips the safety fallback
-    warn_c: 91
-    crit_c: 96
+# Where the operator-approved hardware inventory lives, and how often a
+# running daemon re-probes hardware to check it still matches.
+inventory:
+  path: /etc/dellfanctl/inventory.yaml   # default: inventory.yaml next to this file
+  verify_interval: 15m
+  probe_timeout: 90s
+  # skip_ipmi: false
+  # skip_smart: false
 
-  - id: ipmi-cpu2-temp
-    name: CPU2 Temp
-    class: cpu
-    source: ipmi
-    ipmi_name: Temp
-    occurrence: 2
-    required: true
-    warn_c: 91
-    crit_c: 96
-
-  - id: ipmi-fan1-rpm
-    name: Fan1 RPM
-    class: fan_rpm
-    source: ipmi
-    ipmi_name: Fan1 RPM
-    required: true
-    min_rpm: 3312       # below this, treated as a failed/failing fan
-
-  - id: smart-disk-1
-    name: "Disk 1 Temp (ST4000VN008-2DR166)"
-    class: disk
-    source: smart
-    device: /dev/bus/0        # smartctl device path
-    device_type: megaraid,1   # smartctl -d argument (behind a PERC/MegaRAID controller)
-    required: true
-    warn_c: 50
-    crit_c: 60
-
-  - id: smart-disk-2
-    name: "Disk 2 Temp (ST4000VN006-3CW104)"
-    class: disk
-    source: smart
-    device: /dev/bus/0
-    device_type: megaraid,2
-    required: true
-    warn_c: 50
-    crit_c: 60
+# Where the daemon writes its headless status snapshot (read by
+# `dellfanctl status`). Default: status.json next to the inventory.
+# status_path: /var/lib/dellfanctl/status.json
 
 groups:
   # Multiple CPU sensors are combined with "max": the hotter socket drives
-  # the fan curve.
+  # the fan curve. "classes" selects every CPU-class sensor in the approved
+  # inventory, so this never needs editing when hardware changes.
   - name: cpu
-    sensor_ids: [ipmi-cpu1-temp, ipmi-cpu2-temp]
+    classes: [cpu]
     aggregation: max
     enabled: true
     curve:
@@ -116,7 +84,7 @@ groups:
   # otherwise-cool drives shouldn't spike the fans the way one hot CPU
   # should.
   - name: disks
-    sensor_ids: [smart-disk-1, smart-disk-2]
+    classes: [disk]
     aggregation: avg
     enabled: true
     curve:
@@ -127,17 +95,89 @@ groups:
       - {temp_c: 50, fan_pct: 85}
       - {temp_c: 55, fan_pct: 100}
 
+  # Ambient intake/exhaust are weak signals on their own, so they ship
+  # disabled. Enable if you want them factored in.
+  - name: inlet
+    classes: [inlet]
+    aggregation: max
+    enabled: false
+    curve:
+      - {temp_c: 20, fan_pct: 15}
+      - {temp_c: 30, fan_pct: 30}
+      - {temp_c: 35, fan_pct: 50}
+      - {temp_c: 40, fan_pct: 80}
+
+  # Groups can also select by name pattern (regex against sensor name/id)
+  # or pin explicit sensor ids:
+  # - name: nvme-bay
+  #   match: "^Disk (1[0-9]) "
+  #   aggregation: max
+  #   enabled: true
+  #   curve: [{temp_c: 40, fan_pct: 40}, {temp_c: 70, fan_pct: 100}]
+
+# Sparse per-sensor exceptions. Prefer classes; reach for these only when
+# one specific sensor genuinely needs different treatment. "sensor" matches
+# an exact sensor id, an exact identity key (e.g.
+# smart:/dev/bus/0:megaraid,3), or a regex against the sensor name/id.
+# Later matching entries win.
+# sensor_overrides:
+#   - sensor: smart:/dev/bus/0:megaraid,3
+#     warn_c: 45
+#     crit_c: 55
+#   - sensor: ipmi-cpu2-temp
+#     disabled: true
+
 logging:
   level: info
 
-# Optional StatsD telemetry for the local Netdata agent.
+# Optional StatsD telemetry for the local Netdata agent. The wire format is
+# unchanged; per-sensor series are deliberately not flattened onto it.
 # statsd:
 #   enabled: false
 #   addr: "127.0.0.1:8125"
 #   prefix: "dellfanctl"
 
-# Optional Prometheus scrape endpoint. When enabled, it listens on all
-# IPv4 interfaces by default.
+# Optional Prometheus scrape endpoint. Adds per-sensor labelled series
+# alongside the existing metrics.
 # prometheus:
 #   enabled: false
 #   listen_addr: "0.0.0.0:9836"
+
+# Optional MQTT publishing, with Home Assistant MQTT discovery.
+# mqtt:
+#   enabled: true
+#   broker: "192.168.1.10"
+#   port: 1883
+#   client_id: "dellfanctl-artemis"
+#   username: ""
+#   password: ""
+#   node_id: "artemis"          # defaults to the hostname
+#   topic_prefix: "dellfanctl"
+#   ha_discovery: true
+#   discovery_prefix: "homeassistant"
+#   retain: true
+#   keepalive: 30s
+#   publish_interval: 5s
+
+# Optional native Zabbix sender integration (trapper items + LLD).
+# zabbix:
+#   enabled: true
+#   server: "192.168.1.20"
+#   port: 10051
+#   host: "artemis"             # must match the host name in Zabbix
+#   key_prefix: "dellfanctl"
+#   send_discovery: true
+#   discovery_key: "dellfanctl.sensors.discovery"
+#   group_discovery_key: "dellfanctl.groups.discovery"
+#   publish_interval: 30s
+#   timeout: 5s
+
+# Built-in web UI. Loopback by default: it can approve inventory and edit
+# curves. Set auth_token before binding it to anything else.
+# webui:
+#   enabled: true
+#   listen_addr: "127.0.0.1:9837"
+#   auth_token: ""
+
+compat:
+  legacy_fan_names: true   # keep emitting dellfanctl_fan_<name>_rpm alongside the labelled family

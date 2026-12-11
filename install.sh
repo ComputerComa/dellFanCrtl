@@ -229,16 +229,22 @@ else
 ${c_bold}dellfanctl ${resolved_tag} is installed but NOT started.${c_reset}
 
 Before going further:
-  1. Review the generated config: ${CONFIG_PATH}
-     Check sensor classifications, curves, and warn_c/crit_c thresholds.
-  2. Dry-run it (logs actions, touches no hardware):
-     sudo dellfanctl run --config ${CONFIG_PATH} --dry-run
-  3. One real tick, to sanity-check actual fan response:
-     sudo dellfanctl run --config ${CONFIG_PATH} --once
-  4. Once you're happy, start the service:
-     sudo systemctl enable --now dellfanctl
-     journalctl -u dellfanctl -f
+  1. Review the generated policy: ${CONFIG_PATH}
+     Check group classes, curves, and safety thresholds.
+  2. Review the hardware that was discovered and adopt it as the approved
+     inventory (the daemon will NOT take over the fans until you do):
+       sudo dellfanctl inventory status --config ${CONFIG_PATH}
+       sudo dellfanctl inventory approve --config ${CONFIG_PATH} --yes
+  3. Dry-run it (logs actions, touches no hardware):
+       sudo dellfanctl run --config ${CONFIG_PATH} --dry-run
+  4. One real tick, to sanity-check actual fan response:
+       sudo dellfanctl run --config ${CONFIG_PATH} --once
+  5. Once you're happy, start the service:
+       sudo systemctl enable --now dellfanctl
+       journalctl -u dellfanctl -f
 
-(Re-run this script with --enable to skip straight to step 4 next time.)
+(Re-run this script with --enable to skip straight to step 5 next time.
+ Until the inventory is approved, the daemon keeps the iDRAC in automatic
+ mode and reports the pending state - it never adopts hardware silently.)
 EOF
 fi
