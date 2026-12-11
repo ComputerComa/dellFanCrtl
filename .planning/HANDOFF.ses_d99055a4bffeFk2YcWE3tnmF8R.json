@@ -1,0 +1,67 @@
+{
+  "version": "1.0",
+  "timestamp": "2026-12-11T22:52:25.115Z",
+  "session_id": "ses_d99055a4bffeFk2YcWE3tnmF8R",
+  "role": null,
+  "role_id": null,
+  "phase": null,
+  "phase_name": null,
+  "phase_dir": null,
+  "plan": null,
+  "task": null,
+  "total_tasks": null,
+  "status": "paused",
+  "context": "research",
+  "workflow": "gsd-new-project",
+  "workflow_step": "Step 6 (Research) complete; Step 7 (Define Requirements) not started",
+  "completed_tasks": [
+    { "id": 1, "name": "gsd-onboard: route to codebase mapping", "status": "done", "commit": null },
+    { "id": 2, "name": "gsd-map-codebase: 7 documents via 4 parallel mappers", "status": "done", "commit": "15b6aa7" },
+    { "id": 3, "name": "gsd-new-project Step 3: deep questioning (Rust port scope)", "status": "done", "commit": null },
+    { "id": 4, "name": "gsd-new-project Step 4: write PROJECT.md", "status": "done", "commit": "0b664cf" },
+    { "id": 5, "name": "gsd-new-project Step 5: workflow preferences + config.json", "status": "done", "commit": "dc7f317" },
+    { "id": 6, "name": "gsd-new-project Step 6: research (4 researchers + synthesizer, 5 docs, 2884 lines)", "status": "done", "commit": "8e6a823" }
+  ],
+  "remaining_tasks": [
+    { "id": 7, "name": "gsd-new-project Step 7: define requirements -> REQUIREMENTS.md with REQ-IDs", "status": "not_started" },
+    { "id": 8, "name": "gsd-new-project Step 7.5: project structure mode (Vertical MVP vs Horizontal Layers)", "status": "not_started" },
+    { "id": 9, "name": "gsd-new-project Step 8: spawn gsd-roadmapper -> ROADMAP.md, STATE.md, REQUIREMENTS traceability", "status": "not_started" },
+    { "id": 10, "name": "gsd-new-project Step 9: generate AGENTS.md, final commit, completion summary", "status": "not_started" },
+    { "id": 11, "name": "gsd-onboard: write .planning/onboarding/SUMMARY.md once project setup lands", "status": "not_started" }
+  ],
+  "blockers": [
+    {
+      "description": "13 open operator decisions D1-D13 recorded in .planning/research/SUMMARY.md; D1 (fake-binary execx test seam), D2 (credentials on loopback), D3 (/api/* delete or gate) shape phases 1, 3 and 6",
+      "type": "human_action",
+      "workaround": "Each has a recommended default in SUMMARY.md; the roadmap can proceed on defaults if the operator says 'use the recommendations'"
+    },
+    {
+      "description": "3 researcher web-fetch cache files (.planning/research/.cache/*.json) were swept into commit 8e6a823 and should not be version-controlled",
+      "type": "human_action",
+      "workaround": "Offered to remove them in a follow-up commit and add .planning/research/.cache/ to .gitignore; awaiting operator answer"
+    }
+  ],
+  "async_jobs": [],
+  "human_actions_pending": [
+    { "action": "Answer research decisions D1, D2, D3 (or accept the stated recommendations)", "context": "They shape Phase 1, Phase 3 and Phase 6 of the roadmap", "blocking": true },
+    { "action": "Decide whether to remove the 3 committed .planning/research/.cache/*.json files and gitignore that directory", "context": "Researcher web-fetch cache artifacts were included in commit 8e6a823", "blocking": false },
+    { "action": "Confirm no local operator script depends on the existing /api/* JSON routes", "context": "D3 recommends gating them during the port and deleting after confirmation; repo evidence shows no template references them", "blocking": false }
+  ],
+  "decisions": [
+    { "decision": "Port dellfanctl from Go 1.24.4 to Rust", "rationale": "Maintenance burden of hand-rolled MQTT protocol code; no Go MQTT client speaks both 3.1.1 and 5 (paho.mqtt.golang is 3.1.1-only, paho.golang is v5-only, HiveMQ's dual-protocol client is Java-only); smaller static binary and lower footprint on headless NAS hardware", "phase": null },
+    { "decision": "Reject .NET 10", "rationale": "Self-contained publish ~60-80MB and higher baseline RSS are a poor fit for a NAS appliance daemon and bloat the TrueNAS catalog image", "phase": null },
+    { "decision": "Maximum feature parity, minus all telemetry exporters", "rationale": "Preserves operator workflows and config compatibility at cutover while keeping v1 tractable", "phase": null },
+    { "decision": "Exporters (MQTT/Zabbix/Prometheus/StatsD/HA discovery) excluded from v1, to return as configurable drop-ins", "rationale": "End goal is a plugin-style telemetry layer rather than hardcoded sinks", "phase": null },
+    { "decision": "Web UI binds 127.0.0.1 by default; non-loopback requires TLS + username + password or the daemon refuses to start", "rationale": "Lets headless operators skip the SSH tunnel while never silently exposing an unauthenticated privileged UI", "phase": null },
+    { "decision": "TLS must support self-signed certificates (operator-supplied and auto-generated)", "rationale": "Home and lab hosts rarely have CA-issued certs", "phase": null },
+    { "decision": "Username/password session auth replaces the bearer token; ?token= and bearer auth dropped outright, not deprecated", "rationale": "Token-in-URL leaks into history, proxy logs and referrers, and the no-tunnel workflow pushed people toward the leakiest path", "phase": null },
+    { "decision": "HTTP API reachable only through an authenticated web UI session", "rationale": "Deliberately removes the programmatic attack surface", "phase": null },
+    { "decision": "Existing exporter config blocks are parsed and warned about rather than rejected", "rationale": "Keeps existing config.yaml files working at cutover without pretending the exporters exist", "phase": null },
+    { "decision": "No ipmitool/smartctl test harness", "rationale": "Declined by the operator; accepted that the safety-critical hardware path has no automated verification", "phase": null },
+    { "decision": "model_profile set to inherit rather than adaptive or balanced", "rationale": "The GSD tier-to-model mapping for this runtime names gpt-5.6-terra and gpt-5.6-sol, neither of which exists on opencode-go; only gpt-5.6-luna and gpt-6-luna do. Inherit omits the model parameter entirely so spawns cannot fail on an unresolvable model", "phase": null },
+    { "decision": "config.json: mode=interactive, granularity=standard, parallelization=false, commit_docs=true, model_profile=inherit, research/plan_check/verifier=true, compact_content=false, agent_hint_routing=true, nyquist_validation=true, plan_review.source_grounding=true, ship.pr_body_sections=[]", "rationale": "Operator walked through each setting; reverted granularity to standard and compact_content to false after initially choosing coarse/true", "phase": null }
+  ],
+  "uncommitted_files": [],
+  "next_action": "Get answers to D1/D2/D3 (or 'use the recommendations') and the .cache cleanup decision, then run $gsd-new-project — it will detect project_exists=true + init_incomplete=true and resume at Step 7 (Define Requirements) rather than erroring",
+  "context_notes": "Nothing has been written to .planning/ beyond the codebase map, PROJECT.md, config.json and research/. No REQUIREMENTS.md, ROADMAP.md or STATE.md exists yet, which is why the pause records no phase. The research synthesis is unusually strong (versions API-verified against crates.io/docs.rs on 2026-12-11) and its central finding is that the dominant risk is Go's implicit semantics rather than Rust weakness: defer ordering, blocking cmd.Run() that kills and waits, dropped time.Ticker ticks, Default()-then-overlay YAML decoding, and NaN-tolerant float comparisons. Five specific port hazards can leave fans stuck in manual mode with no daemon running. The operator's own phrasing for the security posture: default localhost, and require TLS (self-signed acceptable) plus username and password before exposing anywhere else. They explicitly want the UI reachable without an SSH port-forward because these are headless servers. They use OpenCode, not Codex, even though GSD reports agent_runtime=codex because its install lives under ~/.codex/gsd-core."
+}
